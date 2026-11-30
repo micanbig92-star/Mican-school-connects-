@@ -1,0 +1,19 @@
+{
+  "id": "/platform-admin",
+  "name": "MICAN Admin",
+  "short_name": "MICAN Admin",
+  "description": "Private administration app for MICAN Schools Connect.",
+  "start_url": "/platform-admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07112F",
+  "theme_color": "#0878ff",
+  "icons": [
+    {
+      "src": "/icons/admin-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
