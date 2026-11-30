@@ -1,0 +1,13 @@
+
+{
+  "id": "/",
+  "name": "MICAN SCHOOLS CONNECT",
+  "short_name": "MICAN SCHOOLS",
+  "description": "One Network. Many Schools. One Connected Future.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f9fc",
+  "theme_color": "#102a43",
+  "orientation": "any"
+}
