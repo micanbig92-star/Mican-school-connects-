@@ -1,13 +1,21 @@
 
 {
   "id": "/",
-  "name": "MICAN SCHOOLS CONNECT",
-  "short_name": "MICAN SCHOOLS",
-  "description": "One Network. Many Schools. One Connected Future.",
+  "name": "Tutorial",
+  "short_name": "Tutorial",
+  "description": "Live teaching and learning platform by MICAN Technologies.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f7f9fc",
-  "theme_color": "#102a43",
-  "orientation": "any"
+  "background_color": "#10005c",
+  "theme_color": "#0878ff",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icons/tutorial-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
