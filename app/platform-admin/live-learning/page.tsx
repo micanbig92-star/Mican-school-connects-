@@ -33,6 +33,8 @@ type Teacher = {
   email: string;
   subject_specialisation: string | null;
   status: string;
+  archived_at: string | null;
+  deleted_at: string | null;
 };
 
 type Assignment = {
@@ -80,7 +82,7 @@ export default async function LiveLearningAdminPage({
     ).order("scheduled_start", { ascending: false }),
 
     admin.from("platform_live_teachers").select(
-      "id,full_name,email,subject_specialisation,status"
+      "id,full_name,email,subject_specialisation,status,archived_at,deleted_at"
     ).order("full_name", { ascending: true }),
 
     admin.from("live_tutorial_teacher_assignments").select(
@@ -111,10 +113,17 @@ export default async function LiveLearningAdminPage({
   const allTeachers = (teachers || []) as Teacher[];
   const allAssignments = (assignments || []) as Assignment[];
 
-  const approvedTeachers = allTeachers.filter(t => t.status === "approved");
+  const approvedTeachers = allTeachers.filter(
+    t =>
+      t.status === "approved" &&
+      !t.archived_at &&
+      !t.deleted_at
+  );
+
   const publishedTutorials = allTutorials.filter(t => t.status === "published");
   const draftCount = allTutorials.filter(t => t.status === "draft").length;
 
+  // Keep all teachers here so historical assignments remain visible.
   const teacherById = new Map(allTeachers.map(t => [t.id, t]));
   const assignmentsByTutorial = new Map<string, Assignment[]>();
 

@@ -6,6 +6,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   approveLiveTeacher,
   rejectLiveTeacher,
+  archiveLiveTeacher,
+  moveLiveTeacherToTrash,
+  restoreLiveTeacher,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +22,8 @@ type TeacherApplication = {
   status: string;
   created_at: string;
   approved_at: string | null;
+  archived_at: string | null;
+  deleted_at: string | null;
 };
 
 function formatDate(value: string) {
@@ -30,30 +35,196 @@ function formatDate(value: string) {
 }
 
 function statusStyle(status: string) {
-  if (status === "approved") {
-    return "bg-emerald-100 text-emerald-700";
-  }
-
+  if (status === "approved") return "bg-emerald-100 text-emerald-700";
   if (status === "rejected" || status === "suspended") {
     return "bg-rose-100 text-rose-700";
   }
-
   return "bg-amber-100 text-amber-800";
+}
+
+function TeacherCard({
+  teacher,
+  mode,
+}: {
+  teacher: TeacherApplication;
+  mode: "active" | "archived" | "trash";
+}) {
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-slate-900">
+            {teacher.full_name}
+          </h3>
+          <p className="mt-1 text-sm text-teal-700">
+            {teacher.subject_specialisation || "Subject not specified"}
+          </p>
+        </div>
+
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle(
+            teacher.status
+          )}`}
+        >
+          {teacher.status.toUpperCase()}
+        </span>
+      </div>
+
+      <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-sm">
+        <p>
+          <strong>Email:</strong>{" "}
+          <a
+            href={`mailto:${teacher.email}`}
+            className="break-all text-teal-700 underline"
+          >
+            {teacher.email}
+          </a>
+        </p>
+
+        <p>
+          <strong>Phone:</strong>{" "}
+          {teacher.phone ? (
+            <a
+              href={`tel:${teacher.phone}`}
+              className="text-teal-700 underline"
+            >
+              {teacher.phone}
+            </a>
+          ) : (
+            "Not provided"
+          )}
+        </p>
+
+        <p>
+          <strong>Applied:</strong> {formatDate(teacher.created_at)}
+        </p>
+
+        {teacher.approved_at && (
+          <p>
+            <strong>Approved:</strong> {formatDate(teacher.approved_at)}
+          </p>
+        )}
+      </div>
+
+      {mode === "active" && (
+        <>
+          {teacher.status === "pending" && (
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <form action={approveLiveTeacher}>
+                <input
+                  type="hidden"
+                  name="teacherId"
+                  value={teacher.id}
+                />
+                <button className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white">
+                  Approve
+                </button>
+              </form>
+
+              <form action={rejectLiveTeacher}>
+                <input
+                  type="hidden"
+                  name="teacherId"
+                  value={teacher.id}
+                />
+                <button className="w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-bold text-white">
+                  Reject
+                </button>
+              </form>
+            </div>
+          )}
+
+          <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-4">
+            <form action={archiveLiveTeacher}>
+              <input
+                type="hidden"
+                name="teacherId"
+                value={teacher.id}
+              />
+              <button className="rounded-lg border border-amber-300 px-4 py-2 text-sm font-semibold text-amber-800">
+                Archive
+              </button>
+            </form>
+
+            <form action={moveLiveTeacherToTrash}>
+              <input
+                type="hidden"
+                name="teacherId"
+                value={teacher.id}
+              />
+              <button className="rounded-lg border border-rose-300 px-4 py-2 text-sm font-semibold text-rose-700">
+                Move to Trash
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+
+      {mode !== "active" && (
+        <form action={restoreLiveTeacher} className="mt-5 border-t border-slate-100 pt-4">
+          <input
+            type="hidden"
+            name="teacherId"
+            value={teacher.id}
+          />
+          <button className="rounded-xl bg-teal-700 px-5 py-3 text-sm font-bold text-white">
+            Restore teacher
+          </button>
+        </form>
+      )}
+    </article>
+  );
+}
+
+function TeacherSection({
+  title,
+  teachers,
+  mode,
+  emptyMessage,
+}: {
+  title: string;
+  teachers: TeacherApplication[];
+  mode: "active" | "archived" | "trash";
+  emptyMessage: string;
+}) {
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-slate-900">
+          {title} ({teachers.length})
+        </h2>
+      </div>
+
+      {teachers.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          {emptyMessage}
+        </div>
+      ) : (
+        <div className="grid gap-5 md:grid-cols-2">
+          {teachers.map((teacher) => (
+            <TeacherCard
+              key={teacher.id}
+              teacher={teacher}
+              mode={mode}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
 }
 
 export default async function LiveTeacherApplicationsPage() {
   const user = await getPlatformAdmin();
 
-  if (!user) {
-    redirect("/school-access");
-  }
+  if (!user) redirect("/school-access");
 
   const admin = createAdminClient();
 
   const { data, error } = await admin
     .from("platform_live_teachers")
     .select(
-      "id, full_name, email, phone, subject_specialisation, status, created_at, approved_at"
+      "id, full_name, email, phone, subject_specialisation, status, created_at, approved_at, archived_at, deleted_at"
     )
     .order("created_at", { ascending: false });
 
@@ -80,33 +251,33 @@ export default async function LiveTeacherApplicationsPage() {
 
   const teachers = (data || []) as TeacherApplication[];
 
-  const pending = teachers.filter(
-    (teacher) => teacher.status === "pending"
+  const active = teachers.filter(
+    (teacher) => !teacher.archived_at && !teacher.deleted_at
   );
 
-  const approved = teachers.filter(
-    (teacher) => teacher.status === "approved"
+  const archived = teachers.filter(
+    (teacher) => teacher.archived_at && !teacher.deleted_at
   );
 
-  const rejected = teachers.filter(
-    (teacher) => teacher.status === "rejected"
-  );
+  const trash = teachers.filter((teacher) => !!teacher.deleted_at);
+
+  const pending = active.filter((teacher) => teacher.status === "pending");
+  const approved = active.filter((teacher) => teacher.status === "approved");
+  const rejected = active.filter((teacher) => teacher.status === "rejected");
 
   return (
     <main className="min-h-screen bg-slate-100 text-slate-800">
-      <div className="mx-auto max-w-6xl space-y-8 p-5 md:p-9">
+      <div className="mx-auto max-w-6xl space-y-9 p-5 md:p-9">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-teal-700">
               MICAN TECHNOLOGIES
             </p>
-
             <h1 className="mt-2 text-2xl font-black text-slate-900 md:text-3xl">
-              Teacher Applications
+              Teacher Management
             </h1>
-
             <p className="mt-2 text-sm text-slate-600">
-              Review and manage MICAN Live Learning teacher applications.
+              Manage applications, approved teachers, archived accounts and Trash.
             </p>
           </div>
 
@@ -119,9 +290,9 @@ export default async function LiveTeacherApplicationsPage() {
         </header>
 
         <section className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Total applications</p>
-            <p className="mt-2 text-3xl font-black">{teachers.length}</p>
+          <div className="rounded-2xl border bg-white p-5 shadow-sm">
+            <p className="text-sm text-slate-500">Active teachers</p>
+            <p className="mt-2 text-3xl font-black">{active.length}</p>
           </div>
 
           <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
@@ -139,220 +310,47 @@ export default async function LiveTeacherApplicationsPage() {
           </div>
 
           <div className="rounded-2xl border border-rose-200 bg-white p-5 shadow-sm">
-            <p className="text-sm text-slate-500">Rejected applications</p>
+            <p className="text-sm text-slate-500">In Trash</p>
             <p className="mt-2 text-3xl font-black text-rose-600">
-              {rejected.length}
+              {trash.length}
             </p>
           </div>
         </section>
 
-        <section className="space-y-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-teal-700">
-              Review queue
-            </p>
+        <TeacherSection
+          title="Pending applications"
+          teachers={pending}
+          mode="active"
+          emptyMessage="No pending applications."
+        />
 
-            <h2 className="mt-2 text-xl font-bold text-slate-900">
-              Pending applications ({pending.length})
-            </h2>
-          </div>
+        <TeacherSection
+          title="Approved teachers"
+          teachers={approved}
+          mode="active"
+          emptyMessage="No active approved teachers."
+        />
 
-          {pending.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-              <p className="text-3xl">📋</p>
-              <h3 className="mt-3 font-bold">
-                No pending applications
-              </h3>
-              <p className="mt-2 text-sm text-slate-500">
-                New teacher applications will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-5 md:grid-cols-2">
-              {pending.map((teacher) => (
-                <article
-                  key={teacher.id}
-                  className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-900">
-                        {teacher.full_name}
-                      </h3>
-                      <p className="mt-1 text-sm text-teal-700">
-                        {teacher.subject_specialisation || "Subject not specified"}
-                      </p>
-                    </div>
+        <TeacherSection
+          title="Rejected applications"
+          teachers={rejected}
+          mode="active"
+          emptyMessage="No active rejected applications."
+        />
 
-                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
-                      PENDING
-                    </span>
-                  </div>
+        <TeacherSection
+          title="Archived teachers"
+          teachers={archived}
+          mode="archived"
+          emptyMessage="No archived teachers."
+        />
 
-                  <div className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm">
-                    <p>
-                      <strong>Email:</strong>{" "}
-                      <a
-                        href={`mailto:${teacher.email}`}
-                        className="break-all text-teal-700 underline"
-                      >
-                        {teacher.email}
-                      </a>
-                    </p>
-
-                    <p>
-                      <strong>Phone:</strong>{" "}
-                      {teacher.phone ? (
-                        <a
-                          href={`tel:${teacher.phone}`}
-                          className="text-teal-700 underline"
-                        >
-                          {teacher.phone}
-                        </a>
-                      ) : (
-                        "Not provided"
-                      )}
-                    </p>
-
-                    <p>
-                      <strong>Applied:</strong>{" "}
-                      {formatDate(teacher.created_at)}
-                    </p>
-                  </div>
-
-                  <div className="mt-6 grid grid-cols-2 gap-3">
-                    <form action={approveLiveTeacher}>
-                      <input
-                        type="hidden"
-                        name="teacherId"
-                        value={teacher.id}
-                      />
-                      <button
-                        type="submit"
-                        className="w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-800"
-                      >
-                        Approve
-                      </button>
-                    </form>
-
-                    <form action={rejectLiveTeacher}>
-                      <input
-                        type="hidden"
-                        name="teacherId"
-                        value={teacher.id}
-                      />
-                      <button
-                        type="submit"
-                        className="w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-bold text-white hover:bg-rose-800"
-                      >
-                        Reject
-                      </button>
-                    </form>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="space-y-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">
-              Approved accounts
-            </p>
-            <h2 className="mt-2 text-xl font-bold text-slate-900">
-              Approved teachers ({approved.length})
-            </h2>
-          </div>
-
-          {approved.length === 0 ? (
-            <div className="rounded-2xl bg-white p-6 text-sm text-slate-500">
-              No teachers have been approved yet.
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {approved.map((teacher) => (
-                <article
-                  key={teacher.id}
-                  className="rounded-2xl border border-emerald-200 bg-white p-5"
-                >
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <h3 className="font-bold text-slate-900">
-                      {teacher.full_name}
-                    </h3>
-                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle(teacher.status)}`}>
-                      APPROVED
-                    </span>
-                  </div>
-
-                  <p className="mt-2 text-sm text-slate-600">
-                    {teacher.subject_specialisation || "Subject not specified"}
-                  </p>
-
-                  <p className="mt-3 break-all text-sm">
-                    <strong>Email:</strong> {teacher.email}
-                  </p>
-
-                  <p className="mt-2 text-sm">
-                    <strong>Phone:</strong> {teacher.phone || "Not provided"}
-                  </p>
-
-                  <div className="mt-4 flex flex-wrap gap-4 text-sm">
-                    <a
-                      href={`mailto:${teacher.email}`}
-                      className="font-semibold text-teal-700 underline"
-                    >
-                      Contact by email
-                    </a>
-
-                    {teacher.phone && (
-                      <a
-                        href={`tel:${teacher.phone}`}
-                        className="font-semibold text-teal-700 underline"
-                      >
-                        Call teacher
-                      </a>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="space-y-4">
-          <h2 className="text-xl font-bold text-slate-900">
-            Rejected applications ({rejected.length})
-          </h2>
-
-          {rejected.length === 0 ? (
-            <div className="rounded-2xl bg-white p-6 text-sm text-slate-500">
-              No rejected applications.
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              {rejected.map((teacher) => (
-                <article
-                  key={teacher.id}
-                  className="rounded-2xl border border-rose-200 bg-white p-5"
-                >
-                  <div className="flex flex-wrap justify-between gap-2">
-                    <h3 className="font-bold text-slate-900">
-                      {teacher.full_name}
-                    </h3>
-                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle(teacher.status)}`}>
-                      REJECTED
-                    </span>
-                  </div>
-                  <p className="mt-2 text-sm text-slate-600">
-                    {teacher.subject_specialisation || "Subject not specified"}
-                  </p>
-                  <p className="mt-2 break-all text-sm">{teacher.email}</p>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+        <TeacherSection
+          title="Trash"
+          teachers={trash}
+          mode="trash"
+          emptyMessage="Trash is empty."
+        />
 
         <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
           MICAN TECHNOLOGIES · One Network. Many Schools. One Connected Future.

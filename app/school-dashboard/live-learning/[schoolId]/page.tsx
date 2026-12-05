@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSchoolManager } from "@/lib/supabase/school-manager";
@@ -137,6 +136,27 @@ export default async function SchoolLiveLearningPage({ params }: Props) {
               requirements before requesting school access.
             </p>
           )}
+        </section>
+
+        {/* SCHOOL LIVE TUTORIAL CONTROL CENTRE LINK */}
+        <section className="dashboard-section">
+          <div className="dashboard-section-heading">
+            <div>
+              <p className="dashboard-kicker">STUDENT ATTENDANCE</p>
+              <h2>Live Tutorial Control Centre</h2>
+              <p>
+                Monitor your school's students attending live tutorials
+                and review their attendance history.
+              </p>
+            </div>
+
+            <Link
+              href={`/school-dashboard/live-learning/${schoolId}/control-centre`}
+              className="signin-button"
+            >
+              Open Control Centre
+            </Link>
+          </div>
         </section>
 
         <section className="dashboard-section">
