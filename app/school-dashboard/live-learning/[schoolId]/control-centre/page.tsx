@@ -1,7 +1,7 @@
-
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSchoolManager } from "@/lib/supabase/school-manager";
+import ControlCentreAutoRefresh from "./auto-refresh";
 
 type Props = {
   params: Promise<{ schoolId: string }>;
@@ -35,8 +35,6 @@ export default async function LiveTutorialControlCentre({
 }: Props) {
   const { schoolId } = await params;
 
-  // This verifies the signed-in user is an active owner/admin
-  // of this exact approved school.
   const { admin, school } = await requireSchoolManager(schoolId);
 
   const { data: enrolments, error: enrolmentError } = await admin
@@ -60,7 +58,9 @@ export default async function LiveTutorialControlCentre({
     tutorialIds.length
       ? admin
           .from("live_tutorials")
-          .select("id, title, subject, topic, scheduled_start, scheduled_end, status")
+          .select(
+            "id, title, subject, topic, scheduled_start, scheduled_end, status"
+          )
           .in("id", tutorialIds)
           .eq("status", "published")
           .order("scheduled_start", { ascending: false })
@@ -169,6 +169,9 @@ export default async function LiveTutorialControlCentre({
           </p>
         </section>
 
+        {/* AUTOMATIC ATTENDANCE REFRESH */}
+        <ControlCentreAutoRefresh />
+
         <section className="dashboard-stats">
           <article className="dashboard-stat">
             <span className="stat-icon">🎥</span>
@@ -205,7 +208,7 @@ export default async function LiveTutorialControlCentre({
 
           <p>
             Connection information is based on verified LiveKit attendance
-            events. Refresh this page to load the latest recorded activity.
+            events. Attendance refreshes automatically while this page is open.
           </p>
 
           {tutorials.length === 0 ? (
@@ -288,7 +291,8 @@ export default async function LiveTutorialControlCentre({
                           >
                             <p>
                               <strong>
-                                {student?.full_name || "Student record unavailable"}
+                                {student?.full_name ||
+                                  "Student record unavailable"}
                               </strong>
                             </p>
 
@@ -300,7 +304,8 @@ export default async function LiveTutorialControlCentre({
                             <p>
                               Class:{" "}
                               {student?.class_id
-                                ? classById.get(student.class_id) || "Unassigned"
+                                ? classById.get(student.class_id) ||
+                                  "Unassigned"
                                 : "Unassigned"}
                             </p>
 
@@ -341,7 +346,8 @@ export default async function LiveTutorialControlCentre({
                               key={record.id}
                             >
                               <h4>
-                                {student?.full_name || "Student record unavailable"}
+                                {student?.full_name ||
+                                  "Student record unavailable"}
                               </h4>
 
                               <p>
@@ -353,9 +359,7 @@ export default async function LiveTutorialControlCentre({
                                 Joined: {formatDate(record.joined_at)}
                               </p>
 
-                              <p>
-                                Left: {formatDate(record.left_at)}
-                              </p>
+                              <p>Left: {formatDate(record.left_at)}</p>
 
                               <p>
                                 Duration: {formatDuration(duration)}
@@ -392,15 +396,19 @@ export default async function LiveTutorialControlCentre({
                             <p>
                               <strong>{student.full_name}</strong>
                             </p>
+
                             <p>
                               Admission number: {student.admission_number}
                             </p>
+
                             <p>
                               Class:{" "}
                               {student.class_id
-                                ? classById.get(student.class_id) || "Unassigned"
+                                ? classById.get(student.class_id) ||
+                                  "Unassigned"
                                 : "Unassigned"}
                             </p>
+
                             <p>Attendance: Not recorded</p>
                           </div>
                         ))
