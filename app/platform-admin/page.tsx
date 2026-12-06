@@ -138,6 +138,12 @@ export default async function PlatformAdminPage() {
             >
               <span>🎥</span> MICAN LIVE LEARNING
             </Link>
+<Link
+  href="/platform-admin/links"
+  className="flex items-center gap-3 rounded-xl px-4 py-3 font-semibold text-amber-200 hover:bg-white/10"
+>
+  <span>🔐</span> MY PRIVATE ADMIN LINKS
+</Link>
           </nav>
 
           <div className="border-t border-white/10 p-4 md:absolute md:bottom-0 md:left-0 md:right-0">
