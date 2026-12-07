@@ -29,6 +29,174 @@ function isSameOrigin(request: NextRequest) {
   }
 }
 
+/**
+ * GET: Load speaking requests for the assigned teacher.
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const tutorialId = request.nextUrl.searchParams.get("tutorialId");
+
+    if (!isValidUuid(tutorialId)) {
+      return NextResponse.json(
+        { error: "A valid tutorial ID is required." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const supabase = await createClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "You must sign in first." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const admin = createAdminClient();
+
+    const { data: teacher, error: teacherError } = await admin
+      .from("platform_live_teachers")
+      .select("id, status, archived_at, deleted_at")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (
+      teacherError ||
+      !teacher ||
+      teacher.status !== "approved" ||
+      teacher.archived_at ||
+      teacher.deleted_at
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Only active, approved MICAN teachers can view speaking requests.",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    // Verify that the teacher is assigned to this tutorial.
+    const { data: assignment, error: assignmentError } = await admin
+      .from("live_tutorial_teacher_assignments")
+      .select("id")
+      .eq("tutorial_id", tutorialId)
+      .eq("teacher_id", teacher.id)
+      .maybeSingle();
+
+    if (assignmentError || !assignment) {
+      return NextResponse.json(
+        { error: "You are not assigned to this tutorial." },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    // Load requests belonging only to this tutorial.
+    const { data: rows, error: requestsError } = await admin
+      .from("live_tutorial_speaking_requests")
+      .select(
+        "id, tutorial_id, student_id, school_id, status, requested_at, handled_at"
+      )
+      .eq("tutorial_id", tutorialId)
+      .order("requested_at", { ascending: false });
+
+    if (requestsError) {
+      console.error(
+        "Load speaking requests failed:",
+        requestsError.message
+      );
+
+      return NextResponse.json(
+        { error: "Speaking requests could not be loaded." },
+        { status: 500, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    // Load the student details for the returned requests.
+    const studentIds = [
+      ...new Set((rows || []).map((row) => row.student_id)),
+    ];
+
+    const { data: students, error: studentsError } = studentIds.length
+      ? await admin
+          .from("students")
+          .select(
+            "id, school_id, full_name, admission_number, status, archived_at, deleted_at"
+          )
+          .in("id", studentIds)
+      : { data: [], error: null };
+
+    if (studentsError) {
+      console.error(
+        "Load speaking request students failed:",
+        studentsError.message
+      );
+
+      return NextResponse.json(
+        {
+          error:
+            "Student details for speaking requests could not be loaded.",
+        },
+        { status: 500, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const studentById = new Map(
+      (students || []).map((student) => [student.id, student])
+    );
+
+    const requests = (rows || []).map((row) => {
+      const student = studentById.get(row.student_id);
+      const sameSchool =
+        student && student.school_id === row.school_id;
+
+      return {
+        id: row.id,
+        studentId: row.student_id,
+        schoolId: row.school_id,
+        status: row.status,
+        requestedAt: row.requested_at,
+        handledAt: row.handled_at,
+        studentName: sameSchool
+          ? student.full_name
+          : "Student account unavailable",
+        admissionNumber: sameSchool
+          ? student.admission_number || ""
+          : "",
+        studentActive: Boolean(
+          sameSchool &&
+            student.status === "active" &&
+            !student.archived_at &&
+            !student.deleted_at
+        ),
+      };
+    });
+
+    return NextResponse.json(
+      { requests },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (error) {
+    console.error("Load speaking requests error:", error);
+
+    return NextResponse.json(
+      {
+        error:
+          "An unexpected error occurred while loading speaking requests.",
+      },
+      { status: 500, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+}
+
+/**
+ * POST: Approve, revoke or deny a student's speaking request.
+ */
 export async function POST(request: NextRequest) {
   try {
     if (!isSameOrigin(request)) {
@@ -38,7 +206,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!request.headers.get("content-type")?.includes("application/json")) {
+    if (
+      !request.headers.get("content-type")?.includes("application/json")
+    ) {
       return NextResponse.json(
         { error: "JSON content is required." },
         { status: 415 }
@@ -60,6 +230,7 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = await createClient();
+
     const {
       data: { user },
       error: authError,
@@ -74,7 +245,6 @@ export async function POST(request: NextRequest) {
 
     const admin = createAdminClient();
 
-    // Confirm that this account belongs to an active, approved MICAN teacher.
     const { data: teacher, error: teacherError } = await admin
       .from("platform_live_teachers")
       .select("id, status, archived_at, deleted_at")
@@ -89,17 +259,17 @@ export async function POST(request: NextRequest) {
       teacher.deleted_at
     ) {
       return NextResponse.json(
-        { error: "Only active, approved MICAN teachers can manage speaking requests." },
+        {
+          error:
+            "Only active, approved MICAN teachers can manage speaking requests.",
+        },
         { status: 403 }
       );
     }
 
-    // Load the speaking request.
     const { data: speakingRequest, error: requestError } = await admin
       .from("live_tutorial_speaking_requests")
-      .select(
-        "id, tutorial_id, student_id, school_id, status"
-      )
+      .select("id, tutorial_id, student_id, school_id, status")
       .eq("id", requestId)
       .maybeSingle();
 
@@ -110,7 +280,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Confirm that this teacher is assigned to this tutorial.
+    // Confirm teacher assignment.
     const { data: assignment, error: assignmentError } = await admin
       .from("live_tutorial_teacher_assignments")
       .select("id")
@@ -125,7 +295,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Confirm that the tutorial is published and currently active.
     const { data: tutorial, error: tutorialError } = await admin
       .from("live_tutorials")
       .select("id, status, scheduled_start, scheduled_end")
@@ -154,12 +323,14 @@ export async function POST(request: NextRequest) {
       now > end
     ) {
       return NextResponse.json(
-        { error: "Speaking permissions can only be managed during the classroom session." },
+        {
+          error:
+            "Speaking permissions can only be managed during the classroom session.",
+        },
         { status: 400 }
       );
     }
 
-    // Confirm that the student is still active in the correct school.
     const { data: student, error: studentError } = await admin
       .from("students")
       .select("id, school_id, auth_user_id, status")
@@ -179,7 +350,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Confirm that the student's school is participating.
     const { data: enrolment, error: enrolmentError } = await admin
       .from("live_tutorial_school_enrolments")
       .select("id, status")
@@ -198,21 +368,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (action === "approve" && speakingRequest.status !== "pending") {
+    if (
+      action === "approve" &&
+      speakingRequest.status !== "pending"
+    ) {
       return NextResponse.json(
         { error: "Only pending requests can be approved." },
         { status: 409 }
       );
     }
 
-    if (action === "deny" && speakingRequest.status !== "pending") {
+    if (
+      action === "deny" &&
+      speakingRequest.status !== "pending"
+    ) {
       return NextResponse.json(
         { error: "Only pending requests can be denied." },
         { status: 409 }
       );
     }
 
-    if (action === "revoke" && speakingRequest.status !== "approved") {
+    if (
+      action === "revoke" &&
+      speakingRequest.status !== "approved"
+    ) {
       return NextResponse.json(
         { error: "Only approved speaking permissions can be revoked." },
         { status: 409 }
@@ -232,7 +411,6 @@ export async function POST(request: NextRequest) {
 
     const roomName = `mican-live-${tutorial.id}`;
 
-    // The student must currently be connected to this classroom.
     const roomService = new RoomServiceClient(
       liveKitUrl,
       liveKitApiKey,
@@ -240,36 +418,44 @@ export async function POST(request: NextRequest) {
     );
 
     const participants = await roomService.listParticipants(roomName);
+
     const connectedStudent = participants.find(
-      (participant) => participant.identity === student.auth_user_id
+      (participant) =>
+        participant.identity === student.auth_user_id
     );
 
     if (!connectedStudent) {
       return NextResponse.json(
-        { error: "The student is not currently inside this classroom." },
+        {
+          error:
+            "The student is not currently inside this classroom.",
+        },
         { status: 409 }
       );
     }
 
-    // Students can publish microphone audio only.
-    // Camera and screen sharing are never granted.
+    // Only microphone audio is permitted.
     if (action === "approve" || action === "revoke") {
-      await roomService.updateParticipant(roomName, student.auth_user_id, {
-        permission:
-          action === "approve"
-            ? {
-                canPublish: true,
-                canPublishSources: [TrackSource.MICROPHONE],
-                canSubscribe: true,
-                canPublishData: false,
-              }
-            : {
-                canPublish: false,
-                canPublishSources: [],
-                canSubscribe: true,
-                canPublishData: false,
-              },
-      });
+      await roomService.updateParticipant(
+        roomName,
+        student.auth_user_id,
+        {
+          permission:
+            action === "approve"
+              ? {
+                  canPublish: true,
+                  canPublishSources: [TrackSource.MICROPHONE],
+                  canSubscribe: true,
+                  canPublishData: false,
+                }
+              : {
+                  canPublish: false,
+                  canPublishSources: [],
+                  canSubscribe: true,
+                  canPublishData: false,
+                },
+        }
+      );
     }
 
     const newStatus =
@@ -290,8 +476,6 @@ export async function POST(request: NextRequest) {
       .eq("id", speakingRequest.id);
 
     if (updateError) {
-      // If saving the approval failed, remove microphone permission
-      // so the student does not keep permission that was not recorded.
       if (action === "approve") {
         try {
           await roomService.updateParticipant(
@@ -307,7 +491,7 @@ export async function POST(request: NextRequest) {
             }
           );
         } catch {
-          // The original database error is returned below.
+          // Preserve the original database error.
         }
       }
 
@@ -331,7 +515,10 @@ export async function POST(request: NextRequest) {
     console.error("Manage speaking request error:", error);
 
     return NextResponse.json(
-      { error: "An unexpected error occurred while managing the request." },
+      {
+        error:
+          "An unexpected error occurred while managing the request.",
+      },
       { status: 500 }
     );
   }
