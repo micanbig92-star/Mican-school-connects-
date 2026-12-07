@@ -6,6 +6,7 @@ import Link from "next/link";
 
 export default function TeacherRegisterPage() {
   const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [subjectSpecialisation, setSubjectSpecialisation] = useState("");
@@ -16,12 +17,17 @@ export default function TeacherRegisterPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  async function handleSubmit(
-    event: React.FormEvent<HTMLFormElement>
-  ) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSuccess("");
+
+    const cleanUsername = username.trim().toLowerCase();
+
+    if (!/^[a-z0-9._-]{3,32}$/.test(cleanUsername)) {
+      setError("Username must be 3–32 characters and use only letters, numbers, dots, underscores or hyphens.");
+      return;
+    }
 
     if (password.length < 10 || password.length > 72) {
       setError("Your password must contain 10–72 characters.");
@@ -38,12 +44,11 @@ export default function TeacherRegisterPage() {
     try {
       const response = await fetch("/api/live-learning/register", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
-          email,
+          username: cleanUsername,
+          email: email.trim(),
           phone,
           subjectSpecialisation,
           password,
@@ -53,9 +58,7 @@ export default function TeacherRegisterPage() {
       const result = await response.json();
 
       if (!response.ok) {
-        setError(
-          result.message || "Registration failed. Please try again."
-        );
+        setError(result.message || "Registration failed. Please try again.");
         return;
       }
 
@@ -65,6 +68,7 @@ export default function TeacherRegisterPage() {
       );
 
       setFullName("");
+      setUsername("");
       setEmail("");
       setPhone("");
       setSubjectSpecialisation("");
@@ -89,11 +93,9 @@ export default function TeacherRegisterPage() {
             <p className="text-cyan-400 font-bold tracking-widest text-sm">
               MICAN TECHNOLOGIES
             </p>
-
             <h1 className="mt-3 text-3xl font-bold">
               Teacher Registration
             </h1>
-
             <p className="mt-2 text-slate-400 text-sm">
               Apply to become an approved MICAN Live Learning teacher.
             </p>
@@ -108,9 +110,7 @@ export default function TeacherRegisterPage() {
                 <h2 className="font-bold text-emerald-400">
                   Application received
                 </h2>
-                <p className="mt-2 text-sm text-slate-200">
-                  {success}
-                </p>
+                <p className="mt-2 text-sm text-slate-200">{success}</p>
                 <p className="mt-3 text-sm text-slate-400">
                   You cannot access teacher features until the MICAN Super Admin approves your application.
                 </p>
@@ -144,18 +144,38 @@ export default function TeacherRegisterPage() {
               </div>
 
               <div>
+                <label htmlFor="username" className="block text-sm mb-2">
+                  Choose a username
+                </label>
+                <input
+                  id="username"
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  autoComplete="username"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="Create your username"
+                  className="signin-input"
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Use 3–32 letters, numbers, dots, underscores or hyphens.
+                </p>
+              </div>
+
+              <div>
                 <label htmlFor="email" className="block text-sm mb-2">
-                  Email address
+                  Contact email address (optional)
                 </label>
                 <input
                   id="email"
                   type="email"
-                  required
                   maxLength={254}
                   autoComplete="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  placeholder="Enter your email address"
+                  placeholder="Enter email if you have one"
                   className="signin-input"
                 />
               </div>
@@ -179,10 +199,7 @@ export default function TeacherRegisterPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="subject"
-                  className="block text-sm mb-2"
-                >
+                <label htmlFor="subject" className="block text-sm mb-2">
                   Subject specialisation
                 </label>
                 <input
@@ -218,10 +235,7 @@ export default function TeacherRegisterPage() {
               </div>
 
               <div>
-                <label
-                  htmlFor="confirmPassword"
-                  className="block text-sm mb-2"
-                >
+                <label htmlFor="confirmPassword" className="block text-sm mb-2">
                   Confirm password
                 </label>
                 <input
@@ -232,9 +246,7 @@ export default function TeacherRegisterPage() {
                   maxLength={72}
                   autoComplete="new-password"
                   value={confirmPassword}
-                  onChange={(event) =>
-                    setConfirmPassword(event.target.value)
-                  }
+                  onChange={(event) => setConfirmPassword(event.target.value)}
                   placeholder="Enter your password again"
                   className="signin-input"
                 />
@@ -270,8 +282,7 @@ export default function TeacherRegisterPage() {
               </button>
 
               <p className="text-xs text-slate-500 text-center">
-                No email verification is required. Your teacher account
-                remains pending until the MICAN Super Admin approves it.
+                No email verification is required. Your teacher account remains pending until the MICAN Super Admin approves it.
               </p>
             </form>
           )}
