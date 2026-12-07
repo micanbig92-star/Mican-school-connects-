@@ -4,44 +4,45 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 
 export default function TeacherSignInPage() {
   const router = useRouter();
 
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSubmit(
-    event: React.FormEvent<HTMLFormElement>
-  ) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setLoading(true);
 
     try {
-      const supabase = createClient();
-
-      const { error: signInError } =
-        await supabase.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
+      const response = await fetch("/api/live-learning/sign-in", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          username: username.trim(),
           password,
-        });
+        }),
+      });
 
-      if (signInError) {
+      const result = await response.json();
+
+      if (!response.ok) {
         setError(
-          "Sign-in failed. Check your email and password, then try again."
+          result.message || "Sign-in failed. Check your username and password."
         );
         return;
       }
 
-      // The protected teacher page will check approval on the server.
-      router.replace("/live-learning/teacher");
+      router.replace(result.redirectTo || "/live-learning/teacher");
       router.refresh();
     } catch {
-      setError("Something went wrong. Please try again.");
+      setError("Unable to connect. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -71,21 +72,25 @@ export default function TeacherSignInPage() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="email" className="block text-sm mb-2">
-                Teacher email
+              <label htmlFor="username" className="block text-sm mb-2">
+                Username
               </label>
 
               <input
-                id="email"
-                type="email"
+                id="username"
+                type="text"
                 required
+                minLength={3}
                 maxLength={254}
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your registered email"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Enter your username"
                 className="signin-input"
               />
+              <p className="mt-1 text-xs text-slate-500">
+                Existing teachers can also enter their registered email.
+              </p>
             </div>
 
             <div>
@@ -97,6 +102,7 @@ export default function TeacherSignInPage() {
                 id="password"
                 type="password"
                 required
+                maxLength={72}
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -135,8 +141,7 @@ export default function TeacherSignInPage() {
             </button>
 
             <p className="text-xs text-slate-500 text-center">
-              Teacher dashboard access is available only after MICAN
-              Super Admin approval.
+              Teacher dashboard access is available only after MICAN Super Admin approval.
             </p>
           </form>
 
