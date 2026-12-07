@@ -1,9 +1,7 @@
-
 "use client";
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import "./register-school.css";
 
 export default function RegisterSchoolPage() {
@@ -16,29 +14,26 @@ export default function RegisterSchoolPage() {
     setMessage("");
     setError("");
 
-    const form = new FormData(event.currentTarget);
-    const value = (name: string) => String(form.get(name) || "").trim();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const value = (name: string) =>
+      String(data.get(name) || "").trim();
 
-    const adminName = value("adminName");
-    const adminUsername = value("adminUsername").toLowerCase();
-    const adminEmail = value("adminEmail").toLowerCase();
+    const username = value("adminUsername").toLowerCase();
     const password = value("password");
     const confirmPassword = value("confirmPassword");
 
     if (
-      adminUsername.length < 3 ||
-      adminUsername.length > 32 ||
-      !/^[a-z0-9._-]+$/.test(adminUsername) ||
-      adminUsername.includes("@")
+      username.length < 3 ||
+      username.length > 32 ||
+      !/^[a-z0-9._-]+$/.test(username)
     ) {
-      setError(
-        "Username must be 3–32 characters and use only letters, numbers, dots, underscores or hyphens. Do not use an email address."
-      );
+      setError("Username must be 3–32 characters using letters, numbers, dots, underscores or hyphens.");
       return;
     }
 
-    if (password.length < 10) {
-      setError("Your password must contain at least 10 characters.");
+    if (password.length < 10 || password.length > 72) {
+      setError("Password must contain 10–72 characters.");
       return;
     }
 
@@ -47,34 +42,35 @@ export default function RegisterSchoolPage() {
       return;
     }
 
-    const schoolRegistration = {
+    const registration = {
       schoolName: value("schoolName"),
       schoolType: value("schoolType"),
       country: value("country"),
       state: value("state"),
       city: value("city"),
       address: value("address"),
-      schoolEmail: value("schoolEmail").toLowerCase(),
+      schoolEmail: value("schoolEmail"),
       schoolPhone: value("schoolPhone"),
       website: value("website"),
       registrationNumber: value("registrationNumber"),
-      adminName,
-      adminUsername,
-      adminEmail,
+      adminName: value("adminName"),
+      username,
+      adminEmail: value("adminEmail"),
+      password,
     };
 
-    if (
-      !schoolRegistration.schoolName ||
-      !schoolRegistration.schoolType ||
-      !schoolRegistration.country ||
-      !schoolRegistration.state ||
-      !schoolRegistration.city ||
-      !schoolRegistration.address ||
-      !schoolRegistration.schoolEmail ||
-      !schoolRegistration.schoolPhone ||
-      !adminName ||
-      !adminEmail
-    ) {
+    const required = [
+      registration.schoolName,
+      registration.schoolType,
+      registration.country,
+      registration.state,
+      registration.city,
+      registration.address,
+      registration.schoolPhone,
+      registration.adminName,
+    ];
+
+    if (required.some((item) => !item)) {
       setError("Please complete all required fields.");
       return;
     }
@@ -82,33 +78,27 @@ export default function RegisterSchoolPage() {
     setLoading(true);
 
     try {
-      const supabase = createClient();
-
-      const { error: signUpError } = await supabase.auth.signUp({
-        email: adminEmail,
-        password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-          data: {
-            school_registration: schoolRegistration,
-          },
-        },
+      const response = await fetch("/api/register-school", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(registration),
       });
 
-      if (signUpError) {
-        setError(signUpError.message);
+      const result = await response.json();
+
+      if (!response.ok || !result.ok) {
+        setError(result.message || "Registration could not be completed.");
         return;
       }
 
       setMessage(
-        "Registration started. Check the administrator email inbox and follow the verification link. Your school will remain under review until approved."
+        result.message ||
+        "Your school application has been submitted. You can now sign in with your username and password."
       );
 
-      event.currentTarget.reset();
+      form.reset();
     } catch {
-      setError(
-        "We could not start registration. Please check your connection and try again."
-      );
+      setError("Connection error. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -137,12 +127,13 @@ export default function RegisterSchoolPage() {
           </h1>
           <p>
             Register your institution on MICAN SCHOOLS CONNECT.
-            Verify the administrator email and wait for school review.
+            No email verification is required. Your school will
+            still undergo an approval review.
           </p>
 
           <div className="registration-steps">
             <div><b>01</b><span>School details</span></div>
-            <div><b>02</b><span>Email verification</span></div>
+            <div><b>02</b><span>Create account</span></div>
             <div><b>03</b><span>School review</span></div>
             <div><b>04</b><span>Workspace access</span></div>
           </div>
@@ -152,24 +143,16 @@ export default function RegisterSchoolPage() {
           <div className="registration-card-heading">
             <span>NEW SCHOOL APPLICATION</span>
             <h2>School registration</h2>
-            <p>Enter the institution's details and its first administrator.</p>
+            <p>Enter your institution's details and first administrator.</p>
           </div>
 
-          <form
-            className="school-registration-form"
-            onSubmit={handleSubmit}
-          >
+          <form className="school-registration-form" onSubmit={handleSubmit}>
             <h3>School information</h3>
 
             <label>
               Official school name
-              <input
-                name="schoolName"
-                type="text"
-                maxLength={150}
-                placeholder="Example Secondary School"
-                required
-              />
+              <input name="schoolName" type="text" maxLength={150}
+                placeholder="Example Secondary School" required />
             </label>
 
             <div className="registration-fields">
@@ -189,123 +172,105 @@ export default function RegisterSchoolPage() {
 
               <label>
                 Country
-                <input name="country" defaultValue="Nigeria" maxLength={100} required />
+                <input name="country" defaultValue="Nigeria"
+                  maxLength={100} required />
               </label>
             </div>
 
             <div className="registration-fields">
               <label>
                 State
-                <input name="state" placeholder="State" maxLength={100} required />
+                <input name="state" placeholder="State"
+                  maxLength={100} required />
               </label>
               <label>
                 City / town
-                <input name="city" placeholder="City or town" maxLength={100} required />
+                <input name="city" placeholder="City or town"
+                  maxLength={100} required />
               </label>
             </div>
 
             <label>
               School address
-              <input name="address" placeholder="Full school address" maxLength={250} required />
+              <input name="address" placeholder="Full school address"
+                maxLength={250} required />
             </label>
 
             <div className="registration-fields">
               <label>
-                School contact email
-                <input
-                  name="schoolEmail"
-                  type="email"
-                  placeholder="school@example.com"
-                  maxLength={254}
-                  required
-                />
+                School contact email <span className="optional-label">Optional</span>
+                <input name="schoolEmail" type="email"
+                  placeholder="school@example.com" maxLength={254} />
               </label>
               <label>
                 School phone number
-                <input name="schoolPhone" type="tel" placeholder="+234..." maxLength={30} required />
+                <input name="schoolPhone" type="tel"
+                  placeholder="+234..." maxLength={30} required />
               </label>
             </div>
 
             <label>
               School website <span className="optional-label">Optional</span>
-              <input name="website" type="url" placeholder="https://www.example.com" maxLength={250} />
+              <input name="website" type="url"
+                placeholder="https://www.example.com" maxLength={250} />
             </label>
 
             <label>
               Registration number <span className="optional-label">Optional</span>
-              <input name="registrationNumber" placeholder="Official registration number" maxLength={100} />
+              <input name="registrationNumber"
+                placeholder="Official registration number" maxLength={100} />
             </label>
 
             <div className="registration-form-divider" />
 
             <h3>First school administrator</h3>
             <p className="registration-helper">
-              This person will manage the school application.
-              Their email must be verified before the application proceeds.
+              This person will manage the school's application.
             </p>
 
             <label>
               Administrator full name
-              <input name="adminName" placeholder="Full name" maxLength={150} autoComplete="name" required />
+              <input name="adminName" placeholder="Full name"
+                maxLength={150} autoComplete="name" required />
             </label>
 
             <label>
               Choose administrator username
-              <input
-                name="adminUsername"
-                type="text"
+              <input name="adminUsername" type="text"
                 placeholder="Choose a unique username"
-                minLength={3}
-                maxLength={32}
+                minLength={3} maxLength={32}
                 pattern="[A-Za-z0-9._-]+"
-                autoComplete="username"
-                required
-              />
+                autoComplete="username" required />
             </label>
+
             <p className="registration-helper">
-              You will use this username and your password to sign in.
-              Use letters, numbers, dots, underscores or hyphens.
+              Use this username and your password to sign in.
             </p>
 
             <label>
-              Administrator email
-              <input
-                name="adminEmail"
-                type="email"
+              Administrator contact email <span className="optional-label">Optional</span>
+              <input name="adminEmail" type="email"
                 placeholder="admin@example.com"
-                autoComplete="email"
-                maxLength={254}
-                required
-              />
+                autoComplete="email" maxLength={254} />
             </label>
+
             <p className="registration-helper">
-              This email is for account verification and contact. It is not your new sign-in username.
+              Email is optional and is not needed to sign in.
+              No verification email will be sent.
             </p>
 
             <label>
               Create password
-              <input
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                minLength={10}
-                maxLength={72}
-                placeholder="At least 10 characters"
-                required
-              />
+              <input name="password" type="password"
+                autoComplete="new-password" minLength={10}
+                maxLength={72} placeholder="At least 10 characters" required />
             </label>
 
             <label>
               Confirm password
-              <input
-                name="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                minLength={10}
-                maxLength={72}
-                placeholder="Enter the password again"
-                required
-              />
+              <input name="confirmPassword" type="password"
+                autoComplete="new-password" minLength={10}
+                maxLength={72} placeholder="Enter the password again" required />
             </label>
 
             {error && (
@@ -321,12 +286,12 @@ export default function RegisterSchoolPage() {
             )}
 
             <p className="registration-security-note">
-              Email verification does not automatically approve a school.
+              Creating an account does not automatically approve a school.
               Workspace access remains locked until the application is reviewed.
             </p>
 
             <button className="registration-submit" type="submit" disabled={loading}>
-              {loading ? "Starting registration..." : "Register school"}
+              {loading ? "Registering school..." : "Register school"}
             </button>
 
             <p className="registration-footer-note">
