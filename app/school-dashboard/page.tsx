@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { getPlatformAdmin } from "@/lib/supabase/platform-admin";
 
 export default async function SchoolDashboardPage() {
   const supabase = await createClient();
@@ -66,6 +67,9 @@ export default async function SchoolDashboardPage() {
     redirect("/school-access");
   }
 
+  // Only an active platform Super Admin can see the private admin link.
+  const isPlatformAdmin = Boolean(await getPlatformAdmin());
+
   return (
     <main className="school-dashboard-page">
       <div className="dashboard-container">
@@ -89,6 +93,63 @@ export default async function SchoolDashboardPage() {
             Manage your school activities from one organised workspace.
           </p>
         </section>
+
+        {/* PRIVATE ADMIN LINK - SUPER ADMIN ONLY */}
+        {isPlatformAdmin && (
+          <section
+            style={{
+              background: "linear-gradient(135deg, #101b35, #17345b)",
+              color: "#ffffff",
+              border: "1px solid #d6a84f",
+              borderRadius: "18px",
+              padding: "22px",
+              marginBottom: "24px",
+            }}
+          >
+            <p
+              style={{
+                color: "#f5d58b",
+                fontWeight: 700,
+                marginBottom: "8px",
+              }}
+            >
+              🔐 PRIVATE ACCESS
+            </p>
+
+            <h2
+              style={{
+                color: "#ffffff",
+                marginBottom: "8px",
+              }}
+            >
+              MY PRIVATE ADMIN
+            </h2>
+
+            <p
+              style={{
+                color: "#e5eaf3",
+                marginBottom: "16px",
+              }}
+            >
+              Access your private MICAN platform administration page.
+            </p>
+
+            <Link
+              href="/platform-admin/links"
+              style={{
+                display: "inline-block",
+                padding: "12px 18px",
+                borderRadius: "10px",
+                background: "#f2c66d",
+                color: "#14213d",
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              OPEN MY PRIVATE ADMIN →
+            </Link>
+          </section>
+        )}
 
         {schools.map((school) => {
           const membership = memberships.find(
