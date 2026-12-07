@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import { getPlatformAdmin } from "@/lib/supabase/platform-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// Correct UUID validation.
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -90,7 +89,7 @@ export async function createLiveTutorial(formData: FormData) {
     }
   }
 
-  // Tutorial scheduling uses Nigeria's West Africa Time (UTC+1).
+  // Scheduling uses Nigeria's West Africa Time (UTC+1).
   const scheduledStart = new Date(`${startValue}:00+01:00`);
   const scheduledEnd = new Date(`${endValue}:00+01:00`);
 
@@ -171,7 +170,6 @@ export async function assignLiveTutorial(formData: FormData) {
     throw new Error("Only an existing published tutorial can be assigned.");
   }
 
-  // Archived and trashed teachers cannot receive new assignments.
   if (
     teacherError ||
     !teacher ||
@@ -209,4 +207,70 @@ export async function assignLiveTutorial(formData: FormData) {
   revalidatePath("/live-learning/teacher");
 
   redirect("/platform-admin/live-learning?assignment=success");
+}
+
+/**
+ * Move an eligible tutorial out of active use.
+ * This preserves its related records instead of permanently deleting them.
+ */
+export async function moveLiveTutorialToTrash(formData: FormData) {
+  const user = await getPlatformAdmin();
+
+  if (!user) redirect("/school-access");
+
+  const tutorialId = String(formData.get("tutorialId") || "").trim();
+  const confirmed = formData.get("confirmDelete") === "yes";
+
+  if (!UUID.test(tutorialId)) {
+    throw new Error("Invalid tutorial selected.");
+  }
+
+  if (!confirmed) {
+    throw new Error("Please confirm before removing this tutorial.");
+  }
+
+  const admin = createAdminClient();
+
+  const { data: tutorial, error: tutorialError } = await admin
+    .from("live_tutorials")
+    .select("id, status, scheduled_end")
+    .eq("id", tutorialId)
+    .maybeSingle();
+
+  if (tutorialError || !tutorial) {
+    throw new Error("Tutorial not found.");
+  }
+
+  if (tutorial.status === "cancelled") {
+    throw new Error("This tutorial has already been removed.");
+  }
+
+  const endTime = new Date(tutorial.scheduled_end).getTime();
+
+  const isDraft = tutorial.status === "draft";
+  const hasEnded =
+    Number.isFinite(endTime) && endTime <= Date.now();
+
+  if (!isDraft && !hasEnded) {
+    throw new Error(
+      "Only draft tutorials or tutorials that have ended can be removed."
+    );
+  }
+
+  const { data, error } = await admin
+    .from("live_tutorials")
+    .update({ status: "cancelled" })
+    .eq("id", tutorialId)
+    .neq("status", "cancelled")
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    console.error("Tutorial removal failed:", error?.message);
+    throw new Error("Unable to remove tutorial. Please try again.");
+  }
+
+  revalidatePath("/platform-admin/live-learning");
+  revalidatePath("/live-learning/teacher");
+  revalidatePath("/school-dashboard");
 }
