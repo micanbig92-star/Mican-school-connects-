@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -6,19 +5,16 @@ export const dynamic = "force-dynamic";
 
 function response(message: string, status: number) {
   return NextResponse.json(
-    { message },
-    {
-      status,
-      headers: { "Cache-Control": "no-store" },
-    }
+    { ok: status < 400, message },
+    { status, headers: { "Cache-Control": "no-store" } }
   );
 }
 
-export async function POST(request: NextRequest) {
-  // Accept requests only from this website.
-  const origin = request.headers.get("origin");
+const clean = (value: unknown, max: number) =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
 
-  if (!origin || origin !== request.nextUrl.origin) {
+export async function POST(request: NextRequest) {
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
     return response("Invalid request origin.", 403);
   }
 
@@ -34,109 +30,120 @@ export async function POST(request: NextRequest) {
     return response("Invalid registration details.", 400);
   }
 
-  const fullName =
-    typeof body.fullName === "string" ? body.fullName.trim() : "";
+  const fullName = clean(body.fullName, 160);
+  const username = clean(body.username, 32).toLowerCase();
+  const email = clean(body.email, 254).toLowerCase();
+  const phone = clean(body.phone, 40);
+  const subject = clean(body.subjectSpecialisation, 160);
+  const password = typeof body.password === "string" ? body.password : "";
 
-  const email =
-    typeof body.email === "string"
-      ? body.email.trim().toLowerCase()
-      : "";
-
-  const phone =
-    typeof body.phone === "string" ? body.phone.trim() : "";
-
-  const subject =
-    typeof body.subjectSpecialisation === "string"
-      ? body.subjectSpecialisation.trim()
-      : "";
-
-  const password =
-    typeof body.password === "string" ? body.password : "";
-
-  if (fullName.length < 2 || fullName.length > 160) {
-    return response("Enter a valid full name.", 400);
+  if (fullName.length < 2) {
+    return response("Enter your full name.", 400);
   }
 
   if (
-    email.length < 3 ||
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    username.length < 3 ||
+    !/^[a-z0-9._-]+$/.test(username)
   ) {
-    return response("Enter a valid email address.", 400);
+    return response("Choose a valid username using 3–32 letters, numbers, dots, underscores or hyphens.", 400);
   }
 
-  if (phone.length < 7 || phone.length > 40) {
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return response("Enter a valid contact email or leave it empty.", 400);
+  }
+
+  if (phone.length < 7) {
     return response("Enter a valid phone number.", 400);
   }
 
-  if (subject.length > 160) {
-    return response("Subject specialisation is too long.", 400);
+  if (!subject) {
+    return response("Enter your subject specialisation.", 400);
   }
 
   if (password.length < 10 || password.length > 72) {
     return response("Password must contain 10–72 characters.", 400);
   }
 
-  let admin;
+  const admin = createAdminClient();
 
-  try {
-    admin = createAdminClient();
-  } catch {
-    return response("Registration is temporarily unavailable.", 500);
+  const { data: existing, error: lookupError } = await admin
+    .from("account_usernames")
+    .select("user_id")
+    .eq("username", username)
+    .maybeSingle();
+
+  if (lookupError) {
+    return response("Could not check username availability.", 500);
   }
 
-  // Create the account on the server. Email confirmation is intentionally
-  // enabled here because this teacher application does not use email
-  // verification. The teacher still remains pending until Super Admin approval.
+  if (existing) {
+    return response("That username is already taken.", 409);
+  }
+
+  const authEmail = `${username}@mican.invalid`;
+
   const { data: authData, error: authError } =
     await admin.auth.admin.createUser({
-      email,
+      email: authEmail,
       password,
       email_confirm: true,
       user_metadata: {
         full_name: fullName,
+        username,
+        optional_contact_email: email || null,
+        account_type: "live_teacher",
       },
     });
 
   if (authError || !authData.user) {
-    return response(
-      "We could not create this account. Check the details or try another email address.",
-      400
-    );
+    return response("Could not create your account. Please try another username.", 400);
+  }
+
+  const userId = authData.user.id;
+
+  const rollback = async () => {
+    await admin.auth.admin.deleteUser(userId);
+  };
+
+  const { error: usernameError } = await admin
+    .from("account_usernames")
+    .insert({ user_id: userId, username });
+
+  if (usernameError) {
+    await rollback();
+    return response("Could not save your username. Please try again.", 500);
+  }
+
+  const { error: profileError } = await admin
+    .from("profiles")
+    .upsert({ id: userId, full_name: fullName });
+
+  if (profileError) {
+    await rollback();
+    return response("Could not save your profile.", 500);
   }
 
   const { error: insertError } = await admin
     .from("platform_live_teachers")
     .insert({
-      user_id: authData.user.id,
+      user_id: userId,
       full_name: fullName,
-      email,
+      email: email || null,
       phone,
-      subject_specialisation: subject || null,
+      subject_specialisation: subject,
       status: "pending",
     });
 
   if (insertError) {
-    // Remove the Auth account if its teacher application could not be saved.
-    await admin.auth.admin.deleteUser(authData.user.id);
-
-    console.error("Teacher application could not be saved.");
-
-    return response(
-      "We could not complete your application. Please try again.",
-      500
-    );
+    await rollback();
+    return response("Could not complete your teacher application. Please try again.", 500);
   }
 
   return NextResponse.json(
     {
       ok: true,
-      message:
-        "Your account has been created. Your application is waiting for MICAN Super Admin approval.",
+      message: "Your teacher account has been created. Your application is waiting for MICAN Super Admin approval.",
     },
-    {
-      status: 201,
-      headers: { "Cache-Control": "no-store" },
-    }
+    { status: 201, headers: { "Cache-Control": "no-store" } }
   );
 }
