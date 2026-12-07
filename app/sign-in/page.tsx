@@ -4,11 +4,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 
 export default function SignInPage() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -19,20 +18,21 @@ export default function SignInPage() {
     setLoading(true);
 
     try {
-      const supabase = createClient();
+      const response = await fetch("/api/account/sign-in", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
 
-      const { error: signInError } =
-        await supabase.auth.signInWithPassword({
-          email: email.trim().toLowerCase(),
-          password,
-        });
+      const result = await response.json();
 
-      if (signInError) {
-        setError("Sign-in failed. Check your email and password, then try again.");
+      if (!response.ok || !result.ok) {
+        setError(result.message || "Username or password is incorrect.");
         return;
       }
 
-      router.replace("/school-access");
+      router.replace(result.redirectTo || "/school-access");
       router.refresh();
     } catch {
       setError("Something went wrong. Please try again.");
@@ -53,11 +53,7 @@ export default function SignInPage() {
             <p className="text-cyan-400 font-bold tracking-widest text-sm">
               MICAN TECHNOLOGIES
             </p>
-
-            <h1 className="mt-3 text-3xl font-bold">
-              Welcome back
-            </h1>
-
+            <h1 className="mt-3 text-3xl font-bold">Welcome back</h1>
             <p className="mt-2 text-slate-400 text-sm">
               Sign in to MICAN SCHOOLS CONNECT.
             </p>
@@ -65,27 +61,28 @@ export default function SignInPage() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="email" className="block text-sm mb-2">
-                Administrator email
+              <label htmlFor="username" className="block text-sm mb-2">
+                Username
               </label>
-
               <input
-                id="email"
-                type="email"
+                id="username"
+                type="text"
                 required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="Enter your username or existing email"
                 className="signin-input"
               />
+              <p className="mt-2 text-xs text-slate-500">
+                Existing administrators can continue using their email address here.
+              </p>
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm mb-2">
                 Password
               </label>
-
               <input
                 id="password"
                 type="password"
@@ -130,10 +127,7 @@ export default function SignInPage() {
 
           <p className="mt-6 text-sm text-slate-400 text-center">
             Don't have a school account?{" "}
-            <Link
-              href="/register-school"
-              className="text-cyan-400 hover:underline"
-            >
+            <Link href="/register-school" className="text-cyan-400 hover:underline">
               Register your school
             </Link>
           </p>
