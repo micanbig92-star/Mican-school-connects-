@@ -1,8 +1,8 @@
-
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import AssignmentSubmissionForm from "./assignment-submission-form";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +50,6 @@ export default async function StudentClassroomWorkspace({
     redirect("/student/sign-in");
   }
 
-  // A student can only open a classroom they are enrolled in.
   const { data: enrolment } = await admin
     .from("classroom_room_enrolments")
     .select("id")
@@ -111,6 +110,27 @@ export default async function StudentClassroomWorkspace({
   const assignments = assignmentsResult.data || [];
   const quizzes = quizzesResult.data || [];
 
+  // Fetch only this student's submissions for assignments in this room.
+  const assignmentIds = assignments.map((assignment) => assignment.id);
+
+  const { data: submissions } = assignmentIds.length
+    ? await admin
+        .from("classroom_submissions")
+        .select(
+          "assignment_id, answer_text, submitted_at, score, feedback, status"
+        )
+        .eq("school_id", student.school_id)
+        .eq("student_id", student.id)
+        .in("assignment_id", assignmentIds)
+    : { data: [] };
+
+  const submissionByAssignment = new Map(
+    (submissions || []).map((submission) => [
+      submission.assignment_id,
+      submission,
+    ])
+  );
+
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-8 text-white sm:px-8">
       <div className="mx-auto max-w-5xl">
@@ -126,9 +146,7 @@ export default async function StudentClassroomWorkspace({
             MICAN SCHOOLS CONNECT
           </p>
 
-          <h1 className="mt-3 text-3xl font-bold">
-            {room.title}
-          </h1>
+          <h1 className="mt-3 text-3xl font-bold">{room.title}</h1>
 
           <p className="mt-2 text-sm text-slate-400">
             {school.school_name}
@@ -141,23 +159,17 @@ export default async function StudentClassroomWorkspace({
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-sm text-slate-400">Learning materials</p>
-              <p className="mt-2 text-2xl font-bold">
-                {materials.length}
-              </p>
+              <p className="mt-2 text-2xl font-bold">{materials.length}</p>
             </div>
 
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-sm text-slate-400">Assignments</p>
-              <p className="mt-2 text-2xl font-bold">
-                {assignments.length}
-              </p>
+              <p className="mt-2 text-2xl font-bold">{assignments.length}</p>
             </div>
 
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-sm text-slate-400">Quizzes</p>
-              <p className="mt-2 text-2xl font-bold">
-                {quizzes.length}
-              </p>
+              <p className="mt-2 text-2xl font-bold">{quizzes.length}</p>
             </div>
           </div>
         </header>
@@ -179,9 +191,7 @@ export default async function StudentClassroomWorkspace({
                   key={material.id}
                   className="rounded-xl border border-slate-700 bg-slate-800 p-5"
                 >
-                  <h3 className="text-lg font-semibold">
-                    {material.title}
-                  </h3>
+                  <h3 className="text-lg font-semibold">{material.title}</h3>
 
                   <div className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-300">
                     {material.body}
@@ -200,9 +210,7 @@ export default async function StudentClassroomWorkspace({
 
                   <p className="mt-4 text-xs text-slate-500">
                     Published:{" "}
-                    {new Date(material.created_at).toLocaleDateString(
-                      "en-NG"
-                    )}
+                    {new Date(material.created_at).toLocaleDateString("en-NG")}
                   </p>
                 </article>
               ))}
@@ -213,7 +221,7 @@ export default async function StudentClassroomWorkspace({
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">My Assignments</h2>
           <p className="mt-2 text-sm text-slate-400">
-            Assignments shared by your classroom teacher.
+            Read each assignment and submit your answer before the deadline.
           </p>
 
           {assignments.length === 0 ? (
@@ -222,52 +230,59 @@ export default async function StudentClassroomWorkspace({
             </p>
           ) : (
             <div className="mt-5 space-y-4">
-              {assignments.map((assignment) => (
-                <article
-                  key={assignment.id}
-                  className="rounded-xl border border-slate-700 bg-slate-800 p-5"
-                >
-                  <h3 className="text-lg font-semibold">
-                    {assignment.title}
-                  </h3>
+              {assignments.map((assignment) => {
+                const submission = submissionByAssignment.get(assignment.id);
 
-                  <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-300">
-                    {assignment.instructions}
-                  </p>
+                return (
+                  <article
+                    key={assignment.id}
+                    className="rounded-xl border border-slate-700 bg-slate-800 p-5"
+                  >
+                    <h3 className="text-lg font-semibold">
+                      {assignment.title}
+                    </h3>
 
-                  <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
-                    <span>
-                      Maximum score: {assignment.max_score}
-                    </span>
+                    <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-300">
+                      {assignment.instructions}
+                    </p>
 
-                    <span>
-                      Deadline:{" "}
-                      {assignment.due_at
-                        ? new Date(assignment.due_at).toLocaleString(
-                            "en-NG",
-                            { timeZone: "Africa/Lagos" }
-                          )
-                        : "Not specified"}
-                    </span>
-                  </div>
+                    <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
+                      <span>Maximum score: {assignment.max_score}</span>
 
-                  {assignment.attachment_url && (
-                    <a
-                      href={assignment.attachment_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 inline-flex text-sm font-semibold text-blue-300 hover:text-blue-200"
-                    >
-                      Open assignment attachment →
-                    </a>
-                  )}
+                      <span>
+                        Deadline:{" "}
+                        {assignment.due_at
+                          ? new Date(assignment.due_at).toLocaleString(
+                              "en-NG",
+                              { timeZone: "Africa/Lagos" }
+                            )
+                          : "Not specified"}
+                      </span>
+                    </div>
 
-                  <p className="mt-4 rounded-lg bg-slate-900 p-3 text-xs text-amber-300">
-                    Assignment submission will be available in the next
-                    classroom update.
-                  </p>
-                </article>
-              ))}
+                    {assignment.attachment_url && (
+                      <a
+                        href={assignment.attachment_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-4 inline-flex text-sm font-semibold text-blue-300 hover:text-blue-200"
+                      >
+                        Open assignment attachment →
+                      </a>
+                    )}
+
+                    <AssignmentSubmissionForm
+                      roomId={room.id}
+                      assignmentId={assignment.id}
+                      existingAnswer={submission?.answer_text}
+                      submittedAt={submission?.submitted_at}
+                      score={submission?.score}
+                      feedback={submission?.feedback}
+                      status={submission?.status}
+                    />
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
@@ -289,22 +304,15 @@ export default async function StudentClassroomWorkspace({
                   key={quiz.id}
                   className="rounded-xl border border-slate-700 bg-slate-800 p-5"
                 >
-                  <h3 className="text-lg font-semibold">
-                    {quiz.title}
-                  </h3>
+                  <h3 className="text-lg font-semibold">{quiz.title}</h3>
 
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-300">
                     {quiz.instructions || "No additional instructions."}
                   </p>
 
                   <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
-                    <span>
-                      Duration: {quiz.duration_minutes} minutes
-                    </span>
-
-                    <span>
-                      Maximum score: {quiz.max_score}
-                    </span>
+                    <span>Duration: {quiz.duration_minutes} minutes</span>
+                    <span>Maximum score: {quiz.max_score}</span>
                   </div>
 
                   <p className="mt-3 text-xs text-slate-400">
@@ -326,8 +334,8 @@ export default async function StudentClassroomWorkspace({
                   </p>
 
                   <p className="mt-4 rounded-lg bg-slate-900 p-3 text-xs text-amber-300">
-                    Quiz-taking and automatic marking will be added in the
-                    next classroom update.
+                    Quiz-taking and automatic marking will be added in a
+                    later classroom update.
                   </p>
                 </article>
               ))}
