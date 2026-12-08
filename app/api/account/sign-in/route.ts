@@ -63,7 +63,6 @@ export async function POST(request: NextRequest) {
 
   let loginEmail = "";
 
-  // Existing administrators may use their email address as their username.
   if (username.includes("@")) {
     loginEmail = username.toLowerCase();
   } else {
@@ -122,8 +121,6 @@ export async function POST(request: NextRequest) {
     return failure("Username or password is incorrect.", 401);
   }
 
-  // Check whether this account belongs to a school teacher.
-  // The database relationship, not account metadata, determines the role.
   const { data: teacher, error: teacherError } = await admin
     .from("teachers")
     .select("id, school_id, must_change_password, status")
@@ -136,7 +133,10 @@ export async function POST(request: NextRequest) {
 
   if (teacher) {
     if (teacher.status !== "active") {
-      return failure("This teacher account is not active. Contact your school administrator.", 403);
+      return failure(
+        "This teacher account is not active. Contact your school administrator.",
+        403
+      );
     }
 
     const { data: school, error: schoolError } = await admin
@@ -150,7 +150,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (!school || school.status !== "approved") {
-      return failure("This school's account is not currently approved.", 403);
+      return failure(
+        "This school's account is not currently approved.",
+        403
+      );
     }
 
     const { data: membership, error: membershipError } = await admin
@@ -167,31 +170,34 @@ export async function POST(request: NextRequest) {
     }
 
     if (!membership) {
-      return failure("Your teacher access is not active. Contact your school administrator.", 403);
+      return failure(
+        "Your teacher access is not active. Contact your school administrator.",
+        403
+      );
     }
 
-    response.headers.set(
-      "Cache-Control",
-      "no-store, max-age=0"
-    );
-
-    const redirectTo = teacher.must_change_password
-      ? "/teacher/change-password"
-      : "/teacher-portal";
-
-    response.headers.set("X-Account-Type", "school-teacher");
-
-    return NextResponse.json(
-      { ok: true, redirectTo },
+    const teacherResponse = NextResponse.json(
+      {
+        ok: true,
+        redirectTo: teacher.must_change_password
+          ? "/teacher/change-password"
+          : "/teacher-portal",
+      },
       {
         status: 200,
-        headers: response.headers,
+        headers: { "Cache-Control": "no-store, max-age=0" },
       }
     );
+
+    // Preserve the authentication cookies created during sign-in.
+    response.cookies.getAll().forEach((cookie) => {
+      teacherResponse.cookies.set(cookie);
+    });
+
+    return teacherResponse;
   }
 
-  // Preserve the existing sign-in behaviour for administrators
-  // and other school accounts.
+  // Keep the existing administrator and other school-account flow.
   const { data: membership, error: membershipError } = await admin
     .from("school_memberships")
     .select("id")
