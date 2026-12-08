@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useTransition } from "react";
@@ -40,8 +41,12 @@ export default function TeacherLoginControls({
       try {
         const result = await createTeacherLogin(formData);
 
-        if (!result.success) {
-          setMessage(result.message);
+        if (
+          !result.success ||
+          typeof result.username !== "string" ||
+          typeof result.temporaryPassword !== "string"
+        ) {
+          setMessage(result.message || "Unable to create teacher login.");
           return;
         }
 
@@ -67,8 +72,13 @@ export default function TeacherLoginControls({
           teacherId
         );
 
-        if (!result.success || !result.hasTemporaryPassword) {
-          setMessage(result.message);
+        if (
+          !result.success ||
+          !result.hasTemporaryPassword ||
+          typeof result.username !== "string" ||
+          typeof result.temporaryPassword !== "string"
+        ) {
+          setMessage(result.message || "Temporary password is unavailable.");
           return;
         }
 
