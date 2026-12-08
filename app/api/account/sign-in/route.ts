@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
 
   let loginEmail = "";
 
-  // Existing administrators may enter their current email as their username.
+  // Existing administrators may use their email address as their username.
   if (username.includes("@")) {
     loginEmail = username.toLowerCase();
   } else {
@@ -122,7 +122,76 @@ export async function POST(request: NextRequest) {
     return failure("Username or password is incorrect.", 401);
   }
 
-  // Pending school applications can still sign in to check their status.
+  // Check whether this account belongs to a school teacher.
+  // The database relationship, not account metadata, determines the role.
+  const { data: teacher, error: teacherError } = await admin
+    .from("teachers")
+    .select("id, school_id, must_change_password, status")
+    .eq("auth_user_id", signedIn.user.id)
+    .maybeSingle();
+
+  if (teacherError) {
+    return failure("Sign-in is temporarily unavailable.", 500);
+  }
+
+  if (teacher) {
+    if (teacher.status !== "active") {
+      return failure("This teacher account is not active. Contact your school administrator.", 403);
+    }
+
+    const { data: school, error: schoolError } = await admin
+      .from("schools")
+      .select("id, status")
+      .eq("id", teacher.school_id)
+      .maybeSingle();
+
+    if (schoolError) {
+      return failure("Sign-in is temporarily unavailable.", 500);
+    }
+
+    if (!school || school.status !== "approved") {
+      return failure("This school's account is not currently approved.", 403);
+    }
+
+    const { data: membership, error: membershipError } = await admin
+      .from("school_memberships")
+      .select("id")
+      .eq("user_id", signedIn.user.id)
+      .eq("school_id", teacher.school_id)
+      .eq("role", "teacher")
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (membershipError) {
+      return failure("Sign-in is temporarily unavailable.", 500);
+    }
+
+    if (!membership) {
+      return failure("Your teacher access is not active. Contact your school administrator.", 403);
+    }
+
+    response.headers.set(
+      "Cache-Control",
+      "no-store, max-age=0"
+    );
+
+    const redirectTo = teacher.must_change_password
+      ? "/teacher/change-password"
+      : "/teacher-portal";
+
+    response.headers.set("X-Account-Type", "school-teacher");
+
+    return NextResponse.json(
+      { ok: true, redirectTo },
+      {
+        status: 200,
+        headers: response.headers,
+      }
+    );
+  }
+
+  // Preserve the existing sign-in behaviour for administrators
+  // and other school accounts.
   const { data: membership, error: membershipError } = await admin
     .from("school_memberships")
     .select("id")
