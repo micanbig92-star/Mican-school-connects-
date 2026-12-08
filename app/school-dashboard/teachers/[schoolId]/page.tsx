@@ -9,6 +9,7 @@ import {
   restoreTeacher,
   deleteTeacher,
 } from "./actions";
+import TeacherLoginControls from "./teacher-login-controls";
 
 type Props = {
   params: Promise<{ schoolId: string }>;
@@ -21,7 +22,7 @@ export default async function TeachersPage({ params }: Props) {
   const { data: teachers, error } = await admin
     .from("teachers")
     .select(
-      "id, staff_number, full_name, email, phone, gender, subject_specialisation, employment_type, status, joined_on, archived_at, deleted_at"
+      "id, staff_number, full_name, email, phone, gender, subject_specialisation, employment_type, status, joined_on, archived_at, deleted_at, auth_user_id"
     )
     .eq("school_id", schoolId)
     .order("full_name", { ascending: true });
@@ -211,6 +212,14 @@ export default async function TeachersPage({ params }: Props) {
                   </p>
                   <p>Status: {teacher.status.replace("_", " ")}</p>
 
+                  <TeacherLoginControls
+                    schoolId={schoolId}
+                    teacherId={teacher.id}
+                    teacherName={teacher.full_name}
+                    staffNumber={teacher.staff_number}
+                    hasLogin={Boolean(teacher.auth_user_id)}
+                  />
+
                   <details>
                     <summary>Edit teacher record</summary>
 
@@ -373,7 +382,9 @@ export default async function TeachersPage({ params }: Props) {
                 <article className="dashboard-module" key={teacher.id}>
                   <h3>{teacher.full_name}</h3>
                   <p>Staff number: {teacher.staff_number}</p>
-                  <p>Subject: {teacher.subject_specialisation || "Not specified"}</p>
+                  <p>
+                    Subject: {teacher.subject_specialisation || "Not specified"}
+                  </p>
 
                   <form action={restoreTeacher}>
                     <input type="hidden" name="schoolId" value={schoolId} />
@@ -411,7 +422,9 @@ export default async function TeachersPage({ params }: Props) {
                 <article className="dashboard-module" key={teacher.id}>
                   <h3>{teacher.full_name}</h3>
                   <p>Staff number: {teacher.staff_number}</p>
-                  <p>Subject: {teacher.subject_specialisation || "Not specified"}</p>
+                  <p>
+                    Subject: {teacher.subject_specialisation || "Not specified"}
+                  </p>
 
                   <form action={restoreTeacher}>
                     <input type="hidden" name="schoolId" value={schoolId} />
