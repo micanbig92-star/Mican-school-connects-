@@ -5,7 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 function validId(value: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value
+  );
 }
 
 export async function submitClassroomAssignment(formData: FormData) {
@@ -25,7 +27,10 @@ export async function submitClassroomAssignment(formData: FormData) {
   }
 
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
   if (authError || !user) {
     return { success: false, message: "Please sign in again." };
@@ -94,13 +99,47 @@ export async function submitClassroomAssignment(formData: FormData) {
     };
   }
 
-  if (assignment.due_at && new Date(assignment.due_at).getTime() < Date.now()) {
+  if (
+    assignment.due_at &&
+    new Date(assignment.due_at).getTime() < Date.now()
+  ) {
     return {
       success: false,
       message: "The submission deadline has passed.",
     };
   }
 
+  // Check the student's existing submission before allowing an update.
+  const { data: existingSubmission, error: existingError } = await admin
+    .from("classroom_submissions")
+    .select("id, status, score")
+    .eq("school_id", student.school_id)
+    .eq("assignment_id", assignment.id)
+    .eq("student_id", student.id)
+    .maybeSingle();
+
+  if (existingError) {
+    return {
+      success: false,
+      message: "We could not check your previous submission. Please try again.",
+    };
+  }
+
+  // A marked submission is locked so its grade cannot be erased by resubmitting.
+  if (
+    existingSubmission?.status === "marked" ||
+    existingSubmission?.score !== null &&
+      existingSubmission?.score !== undefined
+  ) {
+    return {
+      success: false,
+      message:
+        "Your assignment has already been graded. Contact your teacher if you need to make a correction.",
+    };
+  }
+
+  // New submissions and returned submissions can be submitted.
+  // A returned submission may be corrected using the teacher's feedback.
   const { error: submissionError } = await admin
     .from("classroom_submissions")
     .upsert(
