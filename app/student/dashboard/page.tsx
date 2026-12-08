@@ -190,7 +190,29 @@ export default async function StudentDashboardPage() {
             </div>
           )}
         </section>
+        <section className="mt-6 rounded-2xl border border-blue-700/50 bg-slate-900 p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-bold tracking-widest text-blue-400">
+                SCHOOL CLASSROOMS
+              </p>
+              <h2 className="mt-2 text-xl font-bold">
+                My Classrooms
+              </h2>
+              <p className="mt-2 text-sm text-slate-400">
+                Access your teachers' classroom notes, assignments,
+                quizzes and learning activities.
+              </p>
+            </div>
 
+            <Link
+              href="/student/classrooms"
+              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+            >
+              Open My Classrooms →
+            </Link>
+          </div>
+        </section>
         <section className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5">
             <h2 className="font-semibold">Learning Materials</h2>
