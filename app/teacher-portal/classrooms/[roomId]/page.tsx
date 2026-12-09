@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import GradingForm from "./grading-form";
 import MaterialManager from "./material-manager";
+import AssignmentManager from "./assignment-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,9 @@ type PageProps = {
   params: Promise<{ roomId: string }>;
 };
 
-export default async function TeacherClassroomPage({ params }: PageProps) {
+export default async function TeacherClassroomPage({
+  params,
+}: PageProps) {
   const { roomId } = await params;
 
   if (
@@ -24,6 +27,7 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
   }
 
   const supabase = await createClient();
+
   const {
     data: { user },
     error: authError,
@@ -91,9 +95,12 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
     throw new Error("Unable to load classroom learning materials.");
   }
 
+  // Load assignments, including their attachment paths.
   const { data: assignments, error: assignmentsError } = await admin
     .from("classroom_assignments")
-    .select("id, title, instructions, due_at, max_score, status, created_at")
+    .select(
+      "id, title, instructions, due_at, max_score, status, created_at, attachment_url"
+    )
     .eq("school_id", teacher.school_id)
     .eq("room_id", room.id)
     .eq("teacher_id", teacher.id)
@@ -105,6 +112,7 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
 
   const assignmentIds = (assignments || []).map((item) => item.id);
 
+  // Load submissions for the assignments in this classroom.
   const { data: submissions, error: submissionsError } =
     assignmentIds.length > 0
       ? await admin
@@ -121,6 +129,7 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
     throw new Error("Unable to load student submissions.");
   }
 
+  // Load only students from this teacher's school.
   const studentIds = [
     ...new Set((submissions || []).map((item) => item.student_id)),
   ];
@@ -145,7 +154,9 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
   const submissionsByAssignment = new Map<string, typeof submissions>();
 
   for (const submission of submissions || []) {
-    const current = submissionsByAssignment.get(submission.assignment_id) || [];
+    const current =
+      submissionsByAssignment.get(submission.assignment_id) || [];
+
     current.push(submission);
     submissionsByAssignment.set(submission.assignment_id, current);
   }
@@ -178,14 +189,26 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
           </p>
         </header>
 
-        <MaterialManager
-          roomId={room.id}
-          materials={materials || []}
-        />
+        {/* Learning materials manager */}
+        <div className="mt-6">
+          <MaterialManager
+            roomId={room.id}
+            materials={materials || []}
+          />
+        </div>
 
+        {/* Assignment creation and management */}
+        <div className="mt-6">
+          <AssignmentManager
+            roomId={room.id}
+            assignments={assignments || []}
+          />
+        </div>
+
+        {/* Existing assignment submissions and grading */}
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">
-            Assignments and submissions
+            Student submissions and grading
           </h2>
 
           <p className="mt-2 text-sm text-slate-400">
@@ -271,7 +294,8 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
 
                                     <p className="text-xs text-slate-400">
                                       Admission number:{" "}
-                                      {student?.admission_number || "Unavailable"}
+                                      {student?.admission_number ||
+                                        "Unavailable"}
                                     </p>
                                   </div>
 
@@ -305,7 +329,8 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
 
                                   <p className="rounded-lg bg-slate-800 p-3 text-sm">
                                     Feedback:{" "}
-                                    {submission.feedback || "No feedback yet"}
+                                    {submission.feedback ||
+                                      "No feedback yet"}
                                   </p>
                                 </div>
 
