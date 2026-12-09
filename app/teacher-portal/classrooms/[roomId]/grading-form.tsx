@@ -34,8 +34,12 @@ export default function GradingForm({
     formData.set("roomId", roomId);
 
     startTransition(async () => {
-      const result = await gradeClassroomSubmission(formData);
-      setMessage(result.message);
+      try {
+        const result = await gradeClassroomSubmission(formData);
+        setMessage(result.message || "Action completed.");
+      } catch {
+        setMessage("Unable to save the grade. Please try again.");
+      }
     });
   }
 
@@ -44,20 +48,27 @@ export default function GradingForm({
     formData.set("roomId", roomId);
 
     startTransition(async () => {
-      const result = await returnClassroomSubmission(formData);
-      setMessage(result.message);
+      try {
+        const result = await returnClassroomSubmission(formData);
+        setMessage(result.message || "Action completed.");
+      } catch {
+        setMessage("Unable to return this assignment. Please try again.");
+      }
     });
   }
 
   return (
     <div className="mt-5 space-y-4 border-t border-slate-700 pt-5">
       <form action={handleGrade} className="space-y-3">
-        <h5 className="font-semibold text-blue-300">Grade this assignment</h5>
+        <h5 className="font-semibold text-blue-300">
+          Grade this assignment
+        </h5>
 
         <div>
           <label className="mb-1 block text-sm text-slate-300">
             Score (maximum: {maxScore})
           </label>
+
           <input
             type="number"
             name="score"
@@ -76,6 +87,7 @@ export default function GradingForm({
           <label className="mb-1 block text-sm text-slate-300">
             Feedback (optional)
           </label>
+
           <textarea
             name="feedback"
             rows={3}
@@ -121,7 +133,10 @@ export default function GradingForm({
       </form>
 
       {message && (
-        <p aria-live="polite" className="rounded-lg bg-slate-800 p-3 text-sm text-slate-200">
+        <p
+          aria-live="polite"
+          className="rounded-lg bg-slate-800 p-3 text-sm text-slate-200"
+        >
           {message}
         </p>
       )}
