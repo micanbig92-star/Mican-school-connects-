@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -14,6 +15,14 @@ export default async function StudentClassroomWorkspace({
   params,
 }: PageProps) {
   const { roomId } = await params;
+
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      roomId
+    )
+  ) {
+    notFound();
+  }
 
   const supabase = await createClient();
   const { data: userData, error: userError } =
@@ -50,6 +59,7 @@ export default async function StudentClassroomWorkspace({
     redirect("/student/sign-in");
   }
 
+  // Confirm that this student is actively enrolled in this classroom.
   const { data: enrolment } = await admin
     .from("classroom_room_enrolments")
     .select("id")
@@ -106,23 +116,61 @@ export default async function StudentClassroomWorkspace({
         .order("created_at", { ascending: false }),
     ]);
 
+  if (
+    materialsResult.error ||
+    assignmentsResult.error ||
+    quizzesResult.error
+  ) {
+    throw new Error("Unable to load classroom learning content.");
+  }
+
   const materials = materialsResult.data || [];
+
+  // Create temporary links only for files belonging to this school
+  // and this exact classroom.
+  const materialsWithSignedUrls = await Promise.all(
+    materials.map(async (material) => {
+      const path = material.attachment_url;
+
+      if (!path || !path.startsWith(`${student.school_id}/${room.id}/`)) {
+        return {
+          ...material,
+          attachment_signed_url: null as string | null,
+        };
+      }
+
+      const { data, error } = await admin.storage
+        .from("teacher-learning-materials")
+        .createSignedUrl(path, 3600);
+
+      return {
+        ...material,
+        attachment_signed_url: error ? null : data.signedUrl,
+      };
+    })
+  );
+
   const assignments = assignmentsResult.data || [];
   const quizzes = quizzesResult.data || [];
 
   // Fetch only this student's submissions for assignments in this room.
   const assignmentIds = assignments.map((assignment) => assignment.id);
 
-  const { data: submissions } = assignmentIds.length
-    ? await admin
-        .from("classroom_submissions")
-        .select(
-          "assignment_id, answer_text, submitted_at, score, feedback, status"
-        )
-        .eq("school_id", student.school_id)
-        .eq("student_id", student.id)
-        .in("assignment_id", assignmentIds)
-    : { data: [] };
+  const { data: submissions, error: submissionsError } =
+    assignmentIds.length
+      ? await admin
+          .from("classroom_submissions")
+          .select(
+            "assignment_id, answer_text, submitted_at, score, feedback, status"
+          )
+          .eq("school_id", student.school_id)
+          .eq("student_id", student.id)
+          .in("assignment_id", assignmentIds)
+      : { data: [], error: null };
+
+  if (submissionsError) {
+    throw new Error("Unable to load your assignment submissions.");
+  }
 
   const submissionByAssignment = new Map(
     (submissions || []).map((submission) => [
@@ -159,47 +207,56 @@ export default async function StudentClassroomWorkspace({
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-sm text-slate-400">Learning materials</p>
-              <p className="mt-2 text-2xl font-bold">{materials.length}</p>
+              <p className="mt-2 text-2xl font-bold">
+                {materials.length}
+              </p>
             </div>
 
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-sm text-slate-400">Assignments</p>
-              <p className="mt-2 text-2xl font-bold">{assignments.length}</p>
+              <p className="mt-2 text-2xl font-bold">
+                {assignments.length}
+              </p>
             </div>
 
             <div className="rounded-xl bg-slate-800 p-4">
               <p className="text-sm text-slate-400">Quizzes</p>
-              <p className="mt-2 text-2xl font-bold">{quizzes.length}</p>
+              <p className="mt-2 text-2xl font-bold">
+                {quizzes.length}
+              </p>
             </div>
           </div>
         </header>
 
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">Learning Materials</h2>
+
           <p className="mt-2 text-sm text-slate-400">
             Notes and resources published by your teacher.
           </p>
 
-          {materials.length === 0 ? (
+          {materialsWithSignedUrls.length === 0 ? (
             <p className="mt-5 rounded-xl bg-slate-800 p-5 text-slate-400">
               Your teacher has not published any learning materials yet.
             </p>
           ) : (
             <div className="mt-5 space-y-4">
-              {materials.map((material) => (
+              {materialsWithSignedUrls.map((material) => (
                 <article
                   key={material.id}
                   className="rounded-xl border border-slate-700 bg-slate-800 p-5"
                 >
-                  <h3 className="text-lg font-semibold">{material.title}</h3>
+                  <h3 className="text-lg font-semibold">
+                    {material.title}
+                  </h3>
 
                   <div className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-300">
                     {material.body}
                   </div>
 
-                  {material.attachment_url && (
+                  {material.attachment_signed_url && (
                     <a
-                      href={material.attachment_url}
+                      href={material.attachment_signed_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-4 inline-flex text-sm font-semibold text-blue-300 hover:text-blue-200"
@@ -208,9 +265,20 @@ export default async function StudentClassroomWorkspace({
                     </a>
                   )}
 
+                  {material.attachment_url &&
+                    !material.attachment_signed_url && (
+                      <p className="mt-4 text-sm text-amber-300">
+                        This attachment is temporarily unavailable. Please
+                        contact your teacher.
+                      </p>
+                    )}
+
                   <p className="mt-4 text-xs text-slate-500">
                     Published:{" "}
-                    {new Date(material.created_at).toLocaleDateString("en-NG")}
+                    {new Date(material.created_at).toLocaleDateString(
+                      "en-NG",
+                      { timeZone: "Africa/Lagos" }
+                    )}
                   </p>
                 </article>
               ))}
@@ -220,6 +288,7 @@ export default async function StudentClassroomWorkspace({
 
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">My Assignments</h2>
+
           <p className="mt-2 text-sm text-slate-400">
             Read each assignment and submit your answer before the deadline.
           </p>
@@ -231,7 +300,9 @@ export default async function StudentClassroomWorkspace({
           ) : (
             <div className="mt-5 space-y-4">
               {assignments.map((assignment) => {
-                const submission = submissionByAssignment.get(assignment.id);
+                const submission = submissionByAssignment.get(
+                  assignment.id
+                );
 
                 return (
                   <article
@@ -247,7 +318,9 @@ export default async function StudentClassroomWorkspace({
                     </p>
 
                     <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
-                      <span>Maximum score: {assignment.max_score}</span>
+                      <span>
+                        Maximum score: {assignment.max_score}
+                      </span>
 
                       <span>
                         Deadline:{" "}
@@ -289,6 +362,7 @@ export default async function StudentClassroomWorkspace({
 
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">Classroom Quizzes</h2>
+
           <p className="mt-2 text-sm text-slate-400">
             Quizzes published by your teacher.
           </p>
@@ -311,7 +385,9 @@ export default async function StudentClassroomWorkspace({
                   </p>
 
                   <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
-                    <span>Duration: {quiz.duration_minutes} minutes</span>
+                    <span>
+                      Duration: {quiz.duration_minutes} minutes
+                    </span>
                     <span>Maximum score: {quiz.max_score}</span>
                   </div>
 
