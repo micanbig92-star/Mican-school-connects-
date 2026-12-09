@@ -112,13 +112,13 @@ export default async function TeacherClassroomPage({
 
   const assignmentIds = (assignments || []).map((item) => item.id);
 
-  // Load submissions for the assignments in this classroom.
+  // Load submissions for assignments in this classroom.
   const { data: submissions, error: submissionsError } =
     assignmentIds.length > 0
       ? await admin
           .from("classroom_submissions")
           .select(
-            "id, assignment_id, student_id, answer_text, submitted_at, score, feedback, status"
+            "id, assignment_id, student_id, answer_text, attachment_url, submitted_at, score, feedback, status"
           )
           .eq("school_id", teacher.school_id)
           .in("assignment_id", assignmentIds)
@@ -128,6 +128,38 @@ export default async function TeacherClassroomPage({
   if (submissionsError) {
     throw new Error("Unable to load student submissions.");
   }
+
+  // Create temporary links only for attachments belonging to
+  // the current teacher's school, classroom and submitting student.
+  const submissionsWithSignedUrls = await Promise.all(
+    (submissions || []).map(async (submission) => {
+      const path = submission.attachment_url;
+
+      const expectedPrefix =
+        `${teacher.school_id}/${room.id}/${submission.student_id}/`;
+
+      if (
+        !path ||
+        !path.startsWith(expectedPrefix) ||
+        path.includes("..") ||
+        path.startsWith("/")
+      ) {
+        return {
+          ...submission,
+          attachment_signed_url: null as string | null,
+        };
+      }
+
+      const { data, error } = await admin.storage
+        .from("teacher-learning-materials")
+        .createSignedUrl(path, 3600);
+
+      return {
+        ...submission,
+        attachment_signed_url: error ? null : data.signedUrl,
+      };
+    })
+  );
 
   // Load only students from this teacher's school.
   const studentIds = [
@@ -151,9 +183,12 @@ export default async function TeacherClassroomPage({
     (students || []).map((student) => [student.id, student])
   );
 
-  const submissionsByAssignment = new Map<string, typeof submissions>();
+  const submissionsByAssignment = new Map<
+    string,
+    typeof submissionsWithSignedUrls
+  >();
 
-  for (const submission of submissions || []) {
+  for (const submission of submissionsWithSignedUrls) {
     const current =
       submissionsByAssignment.get(submission.assignment_id) || [];
 
@@ -205,15 +240,15 @@ export default async function TeacherClassroomPage({
           />
         </div>
 
-        {/* Existing assignment submissions and grading */}
+        {/* Student submissions and grading */}
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">
             Student submissions and grading
           </h2>
 
           <p className="mt-2 text-sm text-slate-400">
-            Review student work, award scores, give feedback, or return work
-            for correction.
+            Review student work, open uploaded attachments, award scores,
+            give feedback, or return work for correction.
           </p>
 
           {!assignments || assignments.length === 0 ? (
@@ -316,8 +351,28 @@ export default async function TeacherClassroomPage({
                                 </p>
 
                                 <div className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-800 p-4 text-sm leading-7 text-slate-200">
-                                  {submission.answer_text}
+                                  {submission.answer_text ||
+                                    "No written answer provided."}
                                 </div>
+
+                                {submission.attachment_signed_url && (
+                                  <a
+                                    href={submission.attachment_signed_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-3 inline-flex rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600"
+                                  >
+                                    Open student's attachment
+                                  </a>
+                                )}
+
+                                {submission.attachment_url &&
+                                  !submission.attachment_signed_url && (
+                                    <p className="mt-3 text-sm text-amber-300">
+                                      This attachment is temporarily
+                                      unavailable.
+                                    </p>
+                                  )}
 
                                 <div className="mt-4 grid gap-2 sm:grid-cols-2">
                                   <p className="rounded-lg bg-slate-800 p-3 text-sm">
