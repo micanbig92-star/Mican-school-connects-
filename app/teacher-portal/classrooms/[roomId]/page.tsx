@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import GradingForm from "./grading-form";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,10 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
   }
 
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
   if (authError || !user) redirect("/sign-in");
 
@@ -62,7 +66,7 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
 
   if (!membership) redirect("/sign-in");
 
-  // A teacher can open only a classroom they personally own.
+  // Teachers can access only their own classrooms.
   const { data: room, error: roomError } = await admin
     .from("classroom_rooms")
     .select("id, title, description, class_id, status, created_at")
@@ -146,20 +150,28 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
           <p className="text-sm font-bold tracking-widest text-blue-400">
             MICAN SCHOOLS CONNECT
           </p>
+
           <h1 className="mt-3 text-3xl font-bold">{room.title}</h1>
+
           <p className="mt-2 text-slate-400">{school.school_name}</p>
+
           <p className="mt-4 text-slate-300">
             {room.description || "Your classroom workspace."}
           </p>
+
           <p className="mt-3 text-sm text-slate-400">
             Teacher: {teacher.full_name}
           </p>
         </header>
 
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <h2 className="text-xl font-bold">Assignments and submissions</h2>
+          <h2 className="text-xl font-bold">
+            Assignments and submissions
+          </h2>
+
           <p className="mt-2 text-sm text-slate-400">
-            Review the work submitted by students enrolled in this classroom.
+            Review student work, award scores, give feedback, or return work
+            for correction.
           </p>
 
           {!assignments || assignments.length === 0 ? (
@@ -182,17 +194,22 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
                         <h3 className="text-lg font-bold">
                           {assignment.title}
                         </h3>
+
                         <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-300">
                           {assignment.instructions}
                         </p>
                       </div>
+
                       <span className="rounded-full bg-slate-900 px-3 py-1 text-xs text-blue-300">
                         {assignment.status}
                       </span>
                     </div>
 
                     <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
-                      <span>Maximum score: {assignment.max_score}</span>
+                      <span>
+                        Maximum score: {assignment.max_score}
+                      </span>
+
                       <span>
                         Deadline:{" "}
                         {assignment.due_at
@@ -202,6 +219,7 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
                             )
                           : "Not specified"}
                       </span>
+
                       <span>
                         Submissions: {assignmentSubmissions.length}
                       </span>
@@ -231,11 +249,13 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
                                     <p className="font-semibold">
                                       {student?.full_name || "Student"}
                                     </p>
+
                                     <p className="text-xs text-slate-400">
                                       Admission number:{" "}
                                       {student?.admission_number || "Unavailable"}
                                     </p>
                                   </div>
+
                                   <span className="text-xs text-blue-300">
                                     {submission.status}
                                   </span>
@@ -263,11 +283,19 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
                                       ? "Not marked"
                                       : `${submission.score} / ${assignment.max_score}`}
                                   </p>
+
                                   <p className="rounded-lg bg-slate-800 p-3 text-sm">
                                     Feedback:{" "}
                                     {submission.feedback || "No feedback yet"}
                                   </p>
                                 </div>
+
+                                <GradingForm
+                                  submissionId={submission.id}
+                                  roomId={room.id}
+                                  maxScore={Number(assignment.max_score)}
+                                  status={submission.status}
+                                />
                               </div>
                             );
                           })}
