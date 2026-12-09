@@ -84,6 +84,7 @@ export default function QuizTaking({
 
   useEffect(() => {
     mountedRef.current = true;
+
     return () => {
       mountedRef.current = false;
     };
@@ -155,29 +156,43 @@ export default function QuizTaking({
       try {
         const response = await startClassroomQuiz(formData);
 
-        if (!response.success) {
-          if ("score" in response && response.alreadySubmitted) {
-            setMessage(
-              `You have already submitted this quiz. Previous score: ${
-                response.score ?? "Not available"
-              }`
-            );
-          } else {
-            setMessage(response.message || "Unable to start this quiz.");
-          }
+        if (
+          "alreadySubmitted" in response &&
+          response.alreadySubmitted === true
+        ) {
+          setMessage(
+            `You have already submitted this quiz. Previous score: ${
+              typeof response.score === "number"
+                ? response.score
+                : "Not available"
+            }`
+          );
           return;
         }
 
-        if (!("quiz" in response) || !("attempt" in response)) {
+        if (!response.success) {
+          setMessage(response.message || "Unable to start this quiz.");
+          return;
+        }
+
+        if (
+          !("quiz" in response) ||
+          !response.quiz ||
+          !("attempt" in response) ||
+          !response.attempt
+        ) {
           setMessage("The quiz response was incomplete. Please try again.");
           return;
         }
 
-        const initialAnswers =
-          (response.attempt.answers || {}) as Record<string, string>;
+        const quizData = response.quiz;
+        const attemptData = response.attempt;
 
-        setQuiz(response.quiz as QuizData);
-        setAttempt(response.attempt as AttemptData);
+        const initialAnswers =
+          (attemptData.answers || {}) as Record<string, string>;
+
+        setQuiz(quizData as QuizData);
+        setAttempt(attemptData as AttemptData);
 
         latestAnswersRef.current = initialAnswers;
         setAnswers(initialAnswers);
@@ -186,8 +201,7 @@ export default function QuizTaking({
           Math.max(
             0,
             Math.ceil(
-              (new Date(response.attempt.deadline).getTime() - Date.now()) /
-                1000
+              (new Date(attemptData.deadline).getTime() - Date.now()) / 1000
             )
           )
         );
@@ -216,7 +230,6 @@ export default function QuizTaking({
       );
 
       try {
-        // Let every queued answer save finish before submitting.
         await saveQueueRef.current.catch(() => undefined);
 
         const formData = new FormData();
@@ -226,7 +239,7 @@ export default function QuizTaking({
 
         const response = await submitClassroomQuiz(formData);
 
-        if (!response.success || !("score" in response)) {
+        if (!response.success) {
           submittingRef.current = false;
 
           if (mountedRef.current) {
@@ -239,6 +252,33 @@ export default function QuizTaking({
               autoSubmitStartedRef.current = false;
             }
           }
+
+          return;
+        }
+
+        if (
+          !("score" in response) ||
+          typeof response.score !== "number" ||
+          !("maxScore" in response) ||
+          typeof response.maxScore !== "number" ||
+          !("correctCount" in response) ||
+          typeof response.correctCount !== "number" ||
+          !("totalQuestions" in response) ||
+          typeof response.totalQuestions !== "number"
+        ) {
+          submittingRef.current = false;
+
+          if (mountedRef.current) {
+            setIsSubmitting(false);
+            setMessage(
+              "The marking result was incomplete. Please contact your teacher."
+            );
+
+            if (automatic) {
+              autoSubmitStartedRef.current = false;
+            }
+          }
+
           return;
         }
 
@@ -297,7 +337,6 @@ export default function QuizTaking({
     void saveAnswers(nextAnswers);
   }
 
-  // The countdown uses the deadline returned by the server.
   useEffect(() => {
     if (!attempt || finished) return;
 
@@ -315,10 +354,10 @@ export default function QuizTaking({
     updateTimer();
 
     const timer = window.setInterval(updateTimer, 1000);
+
     return () => window.clearInterval(timer);
   }, [attempt, finished]);
 
-  // Automatically submit at expiry. A failed attempt can be retried.
   useEffect(() => {
     if (
       !started ||
@@ -348,7 +387,9 @@ export default function QuizTaking({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-200">
             Assessment completed
           </p>
-          <h3 className="mt-2 text-2xl font-bold">{quiz?.title || title}</h3>
+          <h3 className="mt-2 text-2xl font-bold">
+            {quiz?.title || title}
+          </h3>
           <p className="mt-2 text-sm text-slate-300">
             Your objective answers have been automatically marked.
           </p>
@@ -492,7 +533,9 @@ export default function QuizTaking({
               {answeredCount} / {quiz.questions.length}
             </span>
           </p>
-          <p className="text-slate-500">Maximum score: {quiz.maxScore}</p>
+          <p className="text-slate-500">
+            Maximum score: {quiz.maxScore}
+          </p>
         </div>
 
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
@@ -558,8 +601,12 @@ export default function QuizTaking({
                         name={question.id}
                         value={option.id}
                         checked={selected}
-                        disabled={deadlineReached || finished || isSubmitting}
-                        onChange={() => selectAnswer(question.id, option.id)}
+                        disabled={
+                          deadlineReached || finished || isSubmitting
+                        }
+                        onChange={() =>
+                          selectAnswer(question.id, option.id)
+                        }
                         className="mt-1 h-4 w-4 accent-[#10233f]"
                       />
                       <span className="flex-1 text-sm leading-6 text-slate-700">
