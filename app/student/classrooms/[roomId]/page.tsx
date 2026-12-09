@@ -59,7 +59,6 @@ export default async function StudentClassroomWorkspace({
     redirect("/student/sign-in");
   }
 
-  // Confirm that this student is actively enrolled in this classroom.
   const { data: enrolment } = await admin
     .from("classroom_room_enrolments")
     .select("id")
@@ -126,8 +125,6 @@ export default async function StudentClassroomWorkspace({
 
   const materials = materialsResult.data || [];
 
-  // Create temporary links only for files belonging to this school
-  // and this exact classroom.
   const materialsWithSignedUrls = await Promise.all(
     materials.map(async (material) => {
       const path = material.attachment_url;
@@ -151,9 +148,33 @@ export default async function StudentClassroomWorkspace({
   );
 
   const assignments = assignmentsResult.data || [];
+
+  // Create temporary links only for assignment files in this
+  // student's own school and this exact classroom.
+  const assignmentsWithSignedUrls = await Promise.all(
+    assignments.map(async (assignment) => {
+      const path = assignment.attachment_url;
+
+      if (!path || !path.startsWith(`${student.school_id}/${room.id}/`)) {
+        return {
+          ...assignment,
+          attachment_signed_url: null as string | null,
+        };
+      }
+
+      const { data, error } = await admin.storage
+        .from("teacher-learning-materials")
+        .createSignedUrl(path, 3600);
+
+      return {
+        ...assignment,
+        attachment_signed_url: error ? null : data.signedUrl,
+      };
+    })
+  );
+
   const quizzes = quizzesResult.data || [];
 
-  // Fetch only this student's submissions for assignments in this room.
   const assignmentIds = assignments.map((assignment) => assignment.id);
 
   const { data: submissions, error: submissionsError } =
@@ -293,13 +314,13 @@ export default async function StudentClassroomWorkspace({
             Read each assignment and submit your answer before the deadline.
           </p>
 
-          {assignments.length === 0 ? (
+          {assignmentsWithSignedUrls.length === 0 ? (
             <p className="mt-5 rounded-xl bg-slate-800 p-5 text-slate-400">
               There are no published assignments yet.
             </p>
           ) : (
             <div className="mt-5 space-y-4">
-              {assignments.map((assignment) => {
+              {assignmentsWithSignedUrls.map((assignment) => {
                 const submission = submissionByAssignment.get(
                   assignment.id
                 );
@@ -333,9 +354,9 @@ export default async function StudentClassroomWorkspace({
                       </span>
                     </div>
 
-                    {assignment.attachment_url && (
+                    {assignment.attachment_signed_url && (
                       <a
-                        href={assignment.attachment_url}
+                        href={assignment.attachment_signed_url}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-4 inline-flex text-sm font-semibold text-blue-300 hover:text-blue-200"
@@ -343,6 +364,14 @@ export default async function StudentClassroomWorkspace({
                         Open assignment attachment →
                       </a>
                     )}
+
+                    {assignment.attachment_url &&
+                      !assignment.attachment_signed_url && (
+                        <p className="mt-4 text-sm text-amber-300">
+                          This assignment attachment is temporarily
+                          unavailable. Please contact your teacher.
+                        </p>
+                      )}
 
                     <AssignmentSubmissionForm
                       roomId={room.id}
