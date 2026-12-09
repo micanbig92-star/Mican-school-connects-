@@ -10,6 +10,7 @@ import {
   deleteTeacher,
 } from "./actions";
 import TeacherLoginControls from "./teacher-login-controls";
+import ClassAssignmentControl from "./class-assignment-control";
 
 type Props = {
   params: Promise<{ schoolId: string }>;
@@ -19,15 +20,41 @@ export default async function TeachersPage({ params }: Props) {
   const { schoolId } = await params;
   const { admin, school } = await requireSchoolManager(schoolId);
 
-  const { data: teachers, error } = await admin
-    .from("teachers")
-    .select(
-      "id, staff_number, full_name, email, phone, gender, subject_specialisation, employment_type, status, joined_on, archived_at, deleted_at, auth_user_id"
-    )
-    .eq("school_id", schoolId)
-    .order("full_name", { ascending: true });
+  const [
+    { data: teachers, error },
+    { data: classes, error: classesError },
+    { data: assignments, error: assignmentsError },
+  ] = await Promise.all([
+    admin
+      .from("teachers")
+      .select(
+        "id, staff_number, full_name, email, phone, gender, subject_specialisation, employment_type, status, joined_on, archived_at, deleted_at, auth_user_id"
+      )
+      .eq("school_id", schoolId)
+      .order("full_name", { ascending: true }),
 
-  if (error || !teachers) {
+    admin
+      .from("school_classes")
+      .select("id, class_name, arm, academic_year")
+      .eq("school_id", schoolId)
+      .is("archived_at", null)
+      .is("deleted_at", null)
+      .order("class_name", { ascending: true }),
+
+    admin
+      .from("teacher_class_assignments")
+      .select("teacher_id, class_id")
+      .eq("school_id", schoolId),
+  ]);
+
+  if (
+    error ||
+    !teachers ||
+    classesError ||
+    !classes ||
+    assignmentsError ||
+    !assignments
+  ) {
     notFound();
   }
 
@@ -197,175 +224,191 @@ export default async function TeachersPage({ params }: Props) {
             <p>No active teachers have been registered yet.</p>
           ) : (
             <div className="dashboard-modules">
-              {activeTeachers.map((teacher) => (
-                <article className="dashboard-module" key={teacher.id}>
-                  <h3>{teacher.full_name}</h3>
+              {activeTeachers.map((teacher) => {
+                const assignedClassIds = assignments
+                  .filter(
+                    (assignment) =>
+                      assignment.teacher_id === teacher.id
+                  )
+                  .map((assignment) => assignment.class_id);
 
-                  <p>Staff number: {teacher.staff_number}</p>
-                  <p>
-                    Subject: {teacher.subject_specialisation || "Not specified"}
-                  </p>
-                  <p>Email: {teacher.email || "Not provided"}</p>
-                  <p>Phone: {teacher.phone || "Not provided"}</p>
-                  <p>
-                    Employment: {teacher.employment_type.replace("_", " ")}
-                  </p>
-                  <p>Status: {teacher.status.replace("_", " ")}</p>
+                return (
+                  <article className="dashboard-module" key={teacher.id}>
+                    <h3>{teacher.full_name}</h3>
 
-                  <TeacherLoginControls
-                    schoolId={schoolId}
-                    teacherId={teacher.id}
-                    teacherName={teacher.full_name}
-                    staffNumber={teacher.staff_number}
-                    hasLogin={Boolean(teacher.auth_user_id)}
-                  />
+                    <p>Staff number: {teacher.staff_number}</p>
+                    <p>
+                      Subject: {teacher.subject_specialisation || "Not specified"}
+                    </p>
+                    <p>Email: {teacher.email || "Not provided"}</p>
+                    <p>Phone: {teacher.phone || "Not provided"}</p>
+                    <p>
+                      Employment: {teacher.employment_type.replace("_", " ")}
+                    </p>
+                    <p>Status: {teacher.status.replace("_", " ")}</p>
 
-                  <details>
-                    <summary>Edit teacher record</summary>
+                    <TeacherLoginControls
+                      schoolId={schoolId}
+                      teacherId={teacher.id}
+                      teacherName={teacher.full_name}
+                      staffNumber={teacher.staff_number}
+                      hasLogin={Boolean(teacher.auth_user_id)}
+                    />
 
-                    <form action={updateTeacher} className="signin-card">
-                      <input
-                        type="hidden"
-                        name="schoolId"
-                        value={schoolId}
-                      />
-                      <input
-                        type="hidden"
-                        name="teacherId"
-                        value={teacher.id}
-                      />
+                    <ClassAssignmentControl
+                      schoolId={schoolId}
+                      teacherId={teacher.id}
+                      classes={classes}
+                      assignedClassIds={assignedClassIds}
+                    />
 
-                      <label>Full name</label>
-                      <input
-                        className="signin-input"
-                        name="fullName"
-                        defaultValue={teacher.full_name}
-                        required
-                        minLength={2}
-                        maxLength={160}
-                      />
+                    <details>
+                      <summary>Edit teacher record</summary>
 
-                      <label>Staff number</label>
-                      <input
-                        className="signin-input"
-                        name="staffNumber"
-                        defaultValue={teacher.staff_number}
-                        required
-                        maxLength={40}
-                      />
+                      <form action={updateTeacher} className="signin-card">
+                        <input
+                          type="hidden"
+                          name="schoolId"
+                          value={schoolId}
+                        />
+                        <input
+                          type="hidden"
+                          name="teacherId"
+                          value={teacher.id}
+                        />
 
-                      <label>Email</label>
-                      <input
-                        className="signin-input"
-                        name="email"
-                        type="email"
-                        defaultValue={teacher.email || ""}
-                        maxLength={254}
-                      />
+                        <label>Full name</label>
+                        <input
+                          className="signin-input"
+                          name="fullName"
+                          defaultValue={teacher.full_name}
+                          required
+                          minLength={2}
+                          maxLength={160}
+                        />
 
-                      <label>Phone</label>
-                      <input
-                        className="signin-input"
-                        name="phone"
-                        defaultValue={teacher.phone || ""}
-                        maxLength={40}
-                      />
+                        <label>Staff number</label>
+                        <input
+                          className="signin-input"
+                          name="staffNumber"
+                          defaultValue={teacher.staff_number}
+                          required
+                          maxLength={40}
+                        />
 
-                      <label>Gender</label>
-                      <select
-                        className="signin-input"
-                        name="gender"
-                        defaultValue={teacher.gender || ""}
-                      >
-                        <option value="">Not specified</option>
-                        <option value="male">Male</option>
-                        <option value="female">Female</option>
-                        <option value="prefer_not_to_say">
-                          Prefer not to say
-                        </option>
-                      </select>
+                        <label>Email</label>
+                        <input
+                          className="signin-input"
+                          name="email"
+                          type="email"
+                          defaultValue={teacher.email || ""}
+                          maxLength={254}
+                        />
 
-                      <label>Subject specialisation</label>
-                      <input
-                        className="signin-input"
-                        name="subjectSpecialisation"
-                        defaultValue={teacher.subject_specialisation || ""}
-                        maxLength={160}
-                      />
+                        <label>Phone</label>
+                        <input
+                          className="signin-input"
+                          name="phone"
+                          defaultValue={teacher.phone || ""}
+                          maxLength={40}
+                        />
 
-                      <label>Employment type</label>
-                      <select
-                        className="signin-input"
-                        name="employmentType"
-                        defaultValue={teacher.employment_type}
-                      >
-                        <option value="full_time">Full time</option>
-                        <option value="part_time">Part time</option>
-                        <option value="contract">Contract</option>
-                      </select>
+                        <label>Gender</label>
+                        <select
+                          className="signin-input"
+                          name="gender"
+                          defaultValue={teacher.gender || ""}
+                        >
+                          <option value="">Not specified</option>
+                          <option value="male">Male</option>
+                          <option value="female">Female</option>
+                          <option value="prefer_not_to_say">
+                            Prefer not to say
+                          </option>
+                        </select>
 
-                      <label>Joining date</label>
-                      <input
-                        className="signin-input"
-                        name="joinedOn"
-                        type="date"
-                        defaultValue={teacher.joined_on || ""}
-                      />
+                        <label>Subject specialisation</label>
+                        <input
+                          className="signin-input"
+                          name="subjectSpecialisation"
+                          defaultValue={teacher.subject_specialisation || ""}
+                          maxLength={160}
+                        />
 
-                      <label>Teacher status</label>
-                      <select
-                        className="signin-input"
-                        name="status"
-                        defaultValue={teacher.status}
-                      >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                        <option value="on_leave">On leave</option>
-                      </select>
+                        <label>Employment type</label>
+                        <select
+                          className="signin-input"
+                          name="employmentType"
+                          defaultValue={teacher.employment_type}
+                        >
+                          <option value="full_time">Full time</option>
+                          <option value="part_time">Part time</option>
+                          <option value="contract">Contract</option>
+                        </select>
 
-                      <button className="signin-button" type="submit">
-                        Save changes
-                      </button>
-                    </form>
-                  </details>
+                        <label>Joining date</label>
+                        <input
+                          className="signin-input"
+                          name="joinedOn"
+                          type="date"
+                          defaultValue={teacher.joined_on || ""}
+                        />
 
-                  <details>
-                    <summary>More management options</summary>
+                        <label>Teacher status</label>
+                        <select
+                          className="signin-input"
+                          name="status"
+                          defaultValue={teacher.status}
+                        >
+                          <option value="active">Active</option>
+                          <option value="inactive">Inactive</option>
+                          <option value="on_leave">On leave</option>
+                        </select>
 
-                    <form action={archiveTeacher}>
-                      <input
-                        type="hidden"
-                        name="schoolId"
-                        value={schoolId}
-                      />
-                      <input
-                        type="hidden"
-                        name="teacherId"
-                        value={teacher.id}
-                      />
-                      <button className="signin-button" type="submit">
-                        Archive teacher
-                      </button>
-                    </form>
+                        <button className="signin-button" type="submit">
+                          Save changes
+                        </button>
+                      </form>
+                    </details>
 
-                    <form action={deleteTeacher}>
-                      <input
-                        type="hidden"
-                        name="schoolId"
-                        value={schoolId}
-                      />
-                      <input
-                        type="hidden"
-                        name="teacherId"
-                        value={teacher.id}
-                      />
-                      <button className="signin-button" type="submit">
-                        Move teacher to Trash
-                      </button>
-                    </form>
-                  </details>
-                </article>
-              ))}
+                    <details>
+                      <summary>More management options</summary>
+
+                      <form action={archiveTeacher}>
+                        <input
+                          type="hidden"
+                          name="schoolId"
+                          value={schoolId}
+                        />
+                        <input
+                          type="hidden"
+                          name="teacherId"
+                          value={teacher.id}
+                        />
+                        <button className="signin-button" type="submit">
+                          Archive teacher
+                        </button>
+                      </form>
+
+                      <form action={deleteTeacher}>
+                        <input
+                          type="hidden"
+                          name="schoolId"
+                          value={schoolId}
+                        />
+                        <input
+                          type="hidden"
+                          name="teacherId"
+                          value={teacher.id}
+                        />
+                        <button className="signin-button" type="submit">
+                          Move teacher to Trash
+                        </button>
+                      </form>
+                    </details>
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>
