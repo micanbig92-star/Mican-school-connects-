@@ -1,4 +1,5 @@
 
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -337,6 +338,16 @@ export default async function TeacherPortalPage() {
                   <p className="mt-3 text-xs text-slate-400">
                     Status: {room.status}
                   </p>
+
+                  <Link
+                    href={`/teacher-portal/classrooms/${room.id}`}
+                    className="mt-5 inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+                  >
+                    Open Classroom
+                    <span className="ml-2" aria-hidden="true">
+                      →
+                    </span>
+                  </Link>
                 </article>
               ))}
             </div>
