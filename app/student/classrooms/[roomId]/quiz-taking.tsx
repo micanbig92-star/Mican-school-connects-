@@ -15,10 +15,7 @@ import {
   submitClassroomQuiz,
 } from "./quiz-actions";
 
-type QuizOption = {
-  id: string;
-  text: string;
-};
+type QuizOption = { id: string; text: string };
 
 type QuizQuestion = {
   id: string;
@@ -70,27 +67,23 @@ export default function QuizTaking({
 }: Props) {
   const [quiz, setQuiz] = useState<QuizData | null>(null);
   const [attempt, setAttempt] = useState<AttemptData | null>(null);
-
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [remaining, setRemaining] = useState(durationMinutes * 60);
-
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<QuizResult | null>(null);
-
   const [started, setStarted] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const latestAnswersRef = useRef<Record<string, string>>({});
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const saveErrorRef = useRef(false);
   const submittingRef = useRef(false);
   const autoSubmitStartedRef = useRef(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
-
     return () => {
       mountedRef.current = false;
     };
@@ -111,13 +104,12 @@ export default function QuizTaking({
   const saveAnswers = useCallback(
     (nextAnswers: Record<string, string>) => {
       const snapshot = { ...nextAnswers };
-
       latestAnswersRef.current = snapshot;
 
       saveQueueRef.current = saveQueueRef.current
         .catch(() => undefined)
         .then(async () => {
-          if (!mountedRef.current || submittingRef.current) return;
+          if (!mountedRef.current) return;
 
           const formData = new FormData();
           formData.set("roomId", roomId);
@@ -127,26 +119,22 @@ export default function QuizTaking({
           try {
             const response = await saveClassroomQuizAnswers(formData);
 
-            if (!response.success) {
-              saveErrorRef.current = true;
+            if (!mountedRef.current) return;
 
-              if (mountedRef.current && !submittingRef.current) {
+            if (!response.success) {
+              if (!submittingRef.current) {
                 setMessage(
                   response.message || "Your latest answer could not be saved."
                 );
               }
-            } else {
-              saveErrorRef.current = false;
-
-              if (mountedRef.current && !submittingRef.current) {
-                setMessage("Answers saved.");
-              }
+            } else if (!submittingRef.current) {
+              setMessage("Answers saved.");
             }
           } catch {
-            saveErrorRef.current = true;
-
             if (mountedRef.current && !submittingRef.current) {
-              setMessage("Connection issue. Your latest answer may not be saved.");
+              setMessage(
+                "Connection issue. Your latest answer may not be saved."
+              );
             }
           }
         });
@@ -168,20 +156,19 @@ export default function QuizTaking({
         const response = await startClassroomQuiz(formData);
 
         if (!response.success) {
-          setMessage(response.message || "Unable to start this quiz.");
+          if ("score" in response && response.alreadySubmitted) {
+            setMessage(
+              `You have already submitted this quiz. Previous score: ${
+                response.score ?? "Not available"
+              }`
+            );
+          } else {
+            setMessage(response.message || "Unable to start this quiz.");
+          }
           return;
         }
 
-        if (response.alreadySubmitted) {
-          setMessage(
-            `You have already submitted this quiz. Previous score: ${
-              response.score ?? "Not available"
-            }`
-          );
-          return;
-        }
-
-        if (!response.quiz || !response.attempt) {
+        if (!("quiz" in response) || !("attempt" in response)) {
           setMessage("The quiz response was incomplete. Please try again.");
           return;
         }
@@ -205,10 +192,9 @@ export default function QuizTaking({
           )
         );
 
-        saveErrorRef.current = false;
         submittingRef.current = false;
         autoSubmitStartedRef.current = false;
-
+        setIsSubmitting(false);
         setStarted(true);
       } catch {
         setMessage("A connection error occurred. Please try again.");
@@ -221,6 +207,8 @@ export default function QuizTaking({
       if (!quiz || !attempt || finished || submittingRef.current) return;
 
       submittingRef.current = true;
+      setIsSubmitting(true);
+
       setMessage(
         automatic
           ? "Time has expired. Submitting your saved answers..."
@@ -228,50 +216,55 @@ export default function QuizTaking({
       );
 
       try {
-        // Wait for all previously queued answer saves to finish.
+        // Let every queued answer save finish before submitting.
         await saveQueueRef.current.catch(() => undefined);
 
         const formData = new FormData();
         formData.set("roomId", roomId);
         formData.set("quizId", quizId);
-        formData.set(
-          "answers",
-          JSON.stringify(latestAnswersRef.current)
-        );
+        formData.set("answers", JSON.stringify(latestAnswersRef.current));
 
         const response = await submitClassroomQuiz(formData);
 
-        if (!response.success) {
+        if (!response.success || !("score" in response)) {
           submittingRef.current = false;
 
           if (mountedRef.current) {
+            setIsSubmitting(false);
             setMessage(
               response.message || "Your quiz could not be submitted."
             );
-          }
 
+            if (automatic) {
+              autoSubmitStartedRef.current = false;
+            }
+          }
           return;
         }
 
         if (!mountedRef.current) return;
 
         setResult({
-          score: response.score ?? 0,
-          maxScore: response.maxScore ?? quiz.maxScore,
-          correctCount: response.correctCount ?? 0,
-          totalQuestions: response.totalQuestions ?? quiz.questions.length,
+          score: response.score,
+          maxScore: response.maxScore,
+          correctCount: response.correctCount,
+          totalQuestions: response.totalQuestions,
         });
 
         setFinished(true);
-        setMessage(
-          response.message || "Quiz submitted successfully."
-        );
+        setMessage(response.message || "Quiz submitted successfully.");
       } catch {
         submittingRef.current = false;
 
         if (mountedRef.current) {
+          setIsSubmitting(false);
+
+          if (automatic) {
+            autoSubmitStartedRef.current = false;
+          }
+
           setMessage(
-            "A connection error occurred. Please contact your teacher to confirm your submission."
+            "A connection error occurred. Please try submitting again."
           );
         }
       }
@@ -286,11 +279,9 @@ export default function QuizTaking({
       "Are you sure you want to submit your quiz? You cannot change your answers after submission."
     );
 
-    if (!confirmed) return;
-
-    startTransition(() => {
+    if (confirmed) {
       void sendAnswers(false);
-    });
+    }
   }
 
   function selectAnswer(questionId: string, optionId: string) {
@@ -303,12 +294,10 @@ export default function QuizTaking({
 
     latestAnswersRef.current = nextAnswers;
     setAnswers(nextAnswers);
-
-    // Save each answer immediately in a serial queue.
     void saveAnswers(nextAnswers);
   }
 
-  // Countdown timer based on the server-provided deadline.
+  // The countdown uses the deadline returned by the server.
   useEffect(() => {
     if (!attempt || finished) return;
 
@@ -326,11 +315,10 @@ export default function QuizTaking({
     updateTimer();
 
     const timer = window.setInterval(updateTimer, 1000);
-
     return () => window.clearInterval(timer);
   }, [attempt, finished]);
 
-  // Automatically submit when the countdown reaches zero.
+  // Automatically submit at expiry. A failed attempt can be retried.
   useEffect(() => {
     if (
       !started ||
@@ -345,7 +333,6 @@ export default function QuizTaking({
     }
 
     autoSubmitStartedRef.current = true;
-
     void sendAnswers(true);
   }, [started, attempt, quiz, finished, remaining, sendAnswers]);
 
@@ -361,11 +348,7 @@ export default function QuizTaking({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-200">
             Assessment completed
           </p>
-
-          <h3 className="mt-2 text-2xl font-bold">
-            {quiz?.title || title}
-          </h3>
-
+          <h3 className="mt-2 text-2xl font-bold">{quiz?.title || title}</h3>
           <p className="mt-2 text-sm text-slate-300">
             Your objective answers have been automatically marked.
           </p>
@@ -416,9 +399,7 @@ export default function QuizTaking({
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-200">
             Classroom assessment
           </p>
-
           <h3 className="mt-2 text-xl font-bold">{title}</h3>
-
           <p className="mt-2 text-sm text-slate-300">
             Review the assessment details before beginning.
           </p>
@@ -478,11 +459,9 @@ export default function QuizTaking({
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-200">
               Active assessment
             </p>
-
             <h3 className="mt-2 text-xl font-bold sm:text-2xl">
               {quiz.title}
             </h3>
-
             <p className="mt-2 text-sm text-slate-300">
               Read each question carefully and select your answer.
             </p>
@@ -498,7 +477,6 @@ export default function QuizTaking({
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em]">
               Time remaining
             </p>
-
             <p className="mt-1 text-2xl font-bold tabular-nums">
               {timeLabel}
             </p>
@@ -514,10 +492,7 @@ export default function QuizTaking({
               {answeredCount} / {quiz.questions.length}
             </span>
           </p>
-
-          <p className="text-slate-500">
-            Maximum score: {quiz.maxScore}
-          </p>
+          <p className="text-slate-500">Maximum score: {quiz.maxScore}</p>
         </div>
 
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
@@ -540,7 +515,6 @@ export default function QuizTaking({
             <p className="text-xs font-bold uppercase tracking-wider text-blue-900">
               Instructions
             </p>
-
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
               {quiz.instructions}
             </p>
@@ -557,7 +531,6 @@ export default function QuizTaking({
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#10233f] text-sm font-bold text-white">
                   {index + 1}
                 </span>
-
                 <h4 className="pt-1 text-base font-semibold leading-7 text-slate-900">
                   {question.question}
                 </h4>
@@ -575,7 +548,7 @@ export default function QuizTaking({
                           ? "border-[#10233f] bg-blue-50"
                           : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50"
                       } ${
-                        deadlineReached || submittingRef.current
+                        deadlineReached || isSubmitting
                           ? "cursor-not-allowed opacity-70"
                           : ""
                       }`}
@@ -585,13 +558,10 @@ export default function QuizTaking({
                         name={question.id}
                         value={option.id}
                         checked={selected}
-                        disabled={deadlineReached || finished || isPending}
-                        onChange={() =>
-                          selectAnswer(question.id, option.id)
-                        }
+                        disabled={deadlineReached || finished || isSubmitting}
+                        onChange={() => selectAnswer(question.id, option.id)}
                         className="mt-1 h-4 w-4 accent-[#10233f]"
                       />
-
                       <span className="flex-1 text-sm leading-6 text-slate-700">
                         <span className="mr-2 font-semibold text-[#10233f]">
                           {String.fromCharCode(65 + optionIndex)}.
@@ -611,10 +581,9 @@ export default function QuizTaking({
             <p className="font-semibold text-amber-900">
               Assessment time has expired
             </p>
-
             <p className="mt-1 text-sm leading-6 text-amber-800">
-              Your saved answers are being submitted automatically. Please
-              wait for the submission confirmation.
+              Your saved answers are being submitted automatically. If the
+              connection fails, use the retry button below.
             </p>
           </div>
         )}
@@ -625,25 +594,32 @@ export default function QuizTaking({
           </p>
         )}
 
-        <button
-          type="button"
-          onClick={submitManually}
-          disabled={
-            isPending ||
-            deadlineReached ||
-            finished ||
-            submittingRef.current
-          }
-          className="mt-7 w-full rounded-xl bg-[#10233f] px-5 py-4 font-semibold text-white transition hover:bg-[#1b3a62] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isPending
-            ? "Processing..."
-            : "Submit assessment"}
-        </button>
+        {deadlineReached ? (
+          <button
+            type="button"
+            onClick={() => {
+              autoSubmitStartedRef.current = true;
+              void sendAnswers(true);
+            }}
+            disabled={isSubmitting}
+            className="mt-7 w-full rounded-xl bg-[#10233f] px-5 py-4 font-semibold text-white transition hover:bg-[#1b3a62] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSubmitting ? "Submitting..." : "Retry submission"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={submitManually}
+            disabled={isSubmitting || finished}
+            className="mt-7 w-full rounded-xl bg-[#10233f] px-5 py-4 font-semibold text-white transition hover:bg-[#1b3a62] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSubmitting ? "Processing..." : "Submit assessment"}
+          </button>
+        )}
 
         <p className="mt-3 text-center text-xs leading-5 text-slate-500">
-          Your selected answers are saved as you work. Once submitted,
-          the assessment cannot be changed.
+          Your selected answers are saved as you work. Once submitted, the
+          assessment cannot be changed.
         </p>
       </div>
     </section>
