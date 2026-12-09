@@ -6,11 +6,21 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type QuizOption = { id: string; text: string };
+
 type QuizQuestion = {
   id: string;
   question: string;
   options: QuizOption[];
   correctOptionId: string;
+};
+
+type AttemptRecord = {
+  id: string;
+  answers: Record<string, string> | null;
+  score: number | null;
+  started_at: string;
+  submitted_at: string | null;
+  status: string;
 };
 
 function validId(value: string) {
@@ -43,6 +53,7 @@ function validateQuestions(value: unknown): QuizQuestion[] | null {
     ) return null;
 
     questionIds.add(q.id);
+
     const options: QuizOption[] = [];
     const optionIds = new Set<string>();
 
@@ -103,6 +114,7 @@ async function getAuthorisedStudent(roomId: string) {
   if (error || !user) return { error: "Please sign in again." as const };
 
   const admin = createAdminClient();
+
   const { data: student, error: studentError } = await admin
     .from("students")
     .select("id, school_id, status, must_change_password")
@@ -141,9 +153,18 @@ async function getAuthorisedStudent(roomId: string) {
   return { admin, student };
 }
 
-function getDeadline(startedAt: string, durationMinutes: number, closesAt: string | null) {
-  const durationDeadline = new Date(startedAt).getTime() + durationMinutes * 60_000;
-  const closingDeadline = closesAt ? new Date(closesAt).getTime() : Infinity;
+function getDeadline(
+  startedAt: string,
+  durationMinutes: number,
+  closesAt: string | null
+) {
+  const durationDeadline =
+    new Date(startedAt).getTime() + durationMinutes * 60_000;
+
+  const closingDeadline = closesAt
+    ? new Date(closesAt).getTime()
+    : Infinity;
+
   return Math.min(durationDeadline, closingDeadline);
 }
 
@@ -154,26 +175,40 @@ function availabilityError(quiz: {
 }) {
   const now = Date.now();
 
-  if (quiz.status !== "published") return "This quiz is not currently available.";
+  if (quiz.status !== "published") {
+    return "This quiz is not currently available.";
+  }
+
   if (quiz.opens_at && now < new Date(quiz.opens_at).getTime()) {
     return "This quiz has not opened yet.";
   }
+
   if (quiz.closes_at && now >= new Date(quiz.closes_at).getTime()) {
     return "The quiz closing time has passed.";
   }
+
   return null;
 }
 
 function getPublicQuestions(questions: QuizQuestion[]) {
   return questions.map(({ id, question, options }) => ({
-    id, question, options,
+    id,
+    question,
+    options,
   }));
 }
 
-async function loadQuiz(admin: ReturnType<typeof createAdminClient>, schoolId: string, roomId: string, quizId: string) {
+async function loadQuiz(
+  admin: ReturnType<typeof createAdminClient>,
+  schoolId: string,
+  roomId: string,
+  quizId: string
+) {
   return admin
     .from("classroom_quizzes")
-    .select("id, school_id, room_id, title, instructions, questions, duration_minutes, max_score, opens_at, closes_at, status")
+    .select(
+      "id, school_id, room_id, title, instructions, questions, duration_minutes, max_score, opens_at, closes_at, status"
+    )
     .eq("id", quizId)
     .eq("school_id", schoolId)
     .eq("room_id", roomId)
@@ -189,20 +224,33 @@ export async function startClassroomQuiz(formData: FormData) {
   }
 
   const auth = await getAuthorisedStudent(roomId);
-  if ("error" in auth) return { success: false, message: auth.error };
+  if ("error" in auth) {
+    return { success: false, message: auth.error };
+  }
 
   const { data: quiz, error } = await loadQuiz(
-    auth.admin, auth.student.school_id, roomId, quizId
+    auth.admin,
+    auth.student.school_id,
+    roomId,
+    quizId
   );
 
-  if (error || !quiz) return { success: false, message: "Quiz not found." };
+  if (error || !quiz) {
+    return { success: false, message: "Quiz not found." };
+  }
 
   const unavailable = availabilityError(quiz);
-  if (unavailable) return { success: false, message: unavailable };
+  if (unavailable) {
+    return { success: false, message: unavailable };
+  }
 
   const questions = validateQuestions(quiz.questions);
+
   if (!questions) {
-    return { success: false, message: "This quiz has invalid questions. Contact your teacher." };
+    return {
+      success: false,
+      message: "This quiz has invalid questions. Contact your teacher.",
+    };
   }
 
   const { data: existing, error: attemptError } = await auth.admin
@@ -214,7 +262,10 @@ export async function startClassroomQuiz(formData: FormData) {
     .maybeSingle();
 
   if (attemptError) {
-    return { success: false, message: "Could not check your previous attempt." };
+    return {
+      success: false,
+      message: "Could not check your previous attempt.",
+    };
   }
 
   if (existing && existing.status !== "in_progress") {
@@ -227,7 +278,7 @@ export async function startClassroomQuiz(formData: FormData) {
     };
   }
 
-  let attempt = existing;
+  let attempt: AttemptRecord | null = existing as AttemptRecord | null;
 
   if (!attempt) {
     const { data: created, error: createError } = await auth.admin
@@ -239,7 +290,7 @@ export async function startClassroomQuiz(formData: FormData) {
         answers: {},
         status: "in_progress",
       })
-      .select("id, answers, started_at, submitted_at, status")
+      .select("id, answers, score, started_at, submitted_at, status")
       .single();
 
     if (createError || !created) {
@@ -252,27 +303,50 @@ export async function startClassroomQuiz(formData: FormData) {
         .maybeSingle();
 
       if (!retry || retry.status !== "in_progress") {
-        return { success: false, message: "Could not start this quiz. Please try again." };
+        return {
+          success: false,
+          message: "Could not start this quiz. Please try again.",
+        };
       }
-      attempt = retry;
+
+      attempt = retry as AttemptRecord;
     } else {
-      attempt = created;
+      attempt = created as AttemptRecord;
     }
   }
 
+  if (!attempt) {
+    return {
+      success: false,
+      message: "Could not create your quiz attempt.",
+    };
+  }
+
   const deadline = getDeadline(
-    attempt.started_at, quiz.duration_minutes, quiz.closes_at
+    attempt.started_at,
+    quiz.duration_minutes,
+    quiz.closes_at
   );
+
+  if (!Number.isFinite(deadline)) {
+    return { success: false, message: "The quiz deadline is invalid." };
+  }
 
   if (Date.now() >= deadline) {
     const finalised = await finaliseAttempt(
-      auth.admin, quiz, attempt, questions, attempt.answers || {}
+      auth.admin,
+      quiz,
+      attempt,
+      questions,
+      attempt.answers || {}
     );
+
     if (!finalised.success) return finalised;
 
     return {
       success: false,
-      message: "Your quiz time has already expired. Your saved answers have been marked.",
+      message:
+        "Your quiz time has already expired. Your saved answers have been marked.",
       expired: true,
       alreadySubmitted: true,
       score: finalised.score,
@@ -304,11 +378,17 @@ export async function saveClassroomQuizAnswers(formData: FormData) {
   const quizId = readField(formData, "quizId");
   const answersText = readField(formData, "answers");
 
-  if (!validId(roomId) || !validId(quizId) || !answersText || answersText.length > 100000) {
+  if (
+    !validId(roomId) ||
+    !validId(quizId) ||
+    !answersText ||
+    answersText.length > 100000
+  ) {
     return { success: false, message: "Invalid quiz answer request." };
   }
 
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(answersText);
   } catch {
@@ -316,10 +396,15 @@ export async function saveClassroomQuizAnswers(formData: FormData) {
   }
 
   const auth = await getAuthorisedStudent(roomId);
-  if ("error" in auth) return { success: false, message: auth.error };
+  if ("error" in auth) {
+    return { success: false, message: auth.error };
+  }
 
   const { data: quiz, error } = await loadQuiz(
-    auth.admin, auth.student.school_id, roomId, quizId
+    auth.admin,
+    auth.student.school_id,
+    roomId,
+    quizId
   );
 
   if (error || !quiz || quiz.status !== "published") {
@@ -327,10 +412,14 @@ export async function saveClassroomQuizAnswers(formData: FormData) {
   }
 
   const questions = validateQuestions(quiz.questions);
-  if (!questions) return { success: false, message: "This quiz has invalid questions." };
+  if (!questions) {
+    return { success: false, message: "This quiz has invalid questions." };
+  }
 
   const answers = validateAnswers(questions, parsed);
-  if (!answers) return { success: false, message: "One or more answers are invalid." };
+  if (!answers) {
+    return { success: false, message: "One or more answers are invalid." };
+  }
 
   const { data: attempt, error: attemptError } = await auth.admin
     .from("classroom_quiz_attempts")
@@ -340,25 +429,49 @@ export async function saveClassroomQuizAnswers(formData: FormData) {
     .eq("student_id", auth.student.id)
     .maybeSingle();
 
-  if (attemptError || !attempt || attempt.status !== "in_progress" || attempt.submitted_at) {
-    return { success: false, message: "This quiz attempt is no longer active." };
+  if (
+    attemptError ||
+    !attempt ||
+    attempt.status !== "in_progress" ||
+    attempt.submitted_at
+  ) {
+    return {
+      success: false,
+      message: "This quiz attempt is no longer active.",
+    };
   }
 
-  const deadline = getDeadline(attempt.started_at, quiz.duration_minutes, quiz.closes_at);
+  const deadline = getDeadline(
+    attempt.started_at,
+    quiz.duration_minutes,
+    quiz.closes_at
+  );
+
   if (!Number.isFinite(deadline) || Date.now() >= deadline) {
-    return { success: false, message: "The quiz time has expired.", expired: true };
+    return {
+      success: false,
+      message: "The quiz time has expired.",
+      expired: true,
+    };
   }
 
-  const { error: updateError } = await auth.admin
+  const { data: updated, error: updateError } = await auth.admin
     .from("classroom_quiz_attempts")
     .update({ answers })
     .eq("id", attempt.id)
     .eq("school_id", auth.student.school_id)
     .eq("student_id", auth.student.id)
     .eq("status", "in_progress")
-    .is("submitted_at", null);
+    .is("submitted_at", null)
+    .select("id")
+    .maybeSingle();
 
-  if (updateError) return { success: false, message: "Your answers could not be saved." };
+  if (updateError || !updated) {
+    return {
+      success: false,
+      message: "Your answers could not be saved. Please try again.",
+    };
+  }
 
   return { success: true, message: "Answers saved." };
 }
@@ -379,22 +492,29 @@ async function finaliseAttempt(
   rawAnswers: unknown
 ) {
   if (attempt.status !== "in_progress" || attempt.submitted_at) {
-    return { success: false as const, message: "This quiz attempt has already been submitted." };
+    return {
+      success: false as const,
+      message: "This quiz attempt has already been submitted.",
+    };
   }
 
   const answers = validateAnswers(questions, rawAnswers) || {};
+
   const correctCount = questions.filter(
     question => answers[question.id] === question.correctOptionId
   ).length;
 
   const maxScore = Number(quiz.max_score);
+
   if (!Number.isFinite(maxScore) || maxScore < 0) {
-    return { success: false as const, message: "The quiz score is invalid." };
+    return {
+      success: false as const,
+      message: "The quiz score is invalid.",
+    };
   }
 
-  const score = Math.round(
-    (correctCount / questions.length) * maxScore * 100
-  ) / 100;
+  const score =
+    Math.round((correctCount / questions.length) * maxScore * 100) / 100;
 
   const { data: updated, error } = await admin
     .from("classroom_quiz_attempts")
@@ -412,7 +532,10 @@ async function finaliseAttempt(
     .maybeSingle();
 
   if (error || !updated) {
-    return { success: false as const, message: "The quiz could not be finalised. Please try again." };
+    return {
+      success: false as const,
+      message: "The quiz could not be finalised. Please try again.",
+    };
   }
 
   return {
@@ -429,11 +552,17 @@ export async function submitClassroomQuiz(formData: FormData) {
   const quizId = readField(formData, "quizId");
   const answersText = readField(formData, "answers");
 
-  if (!validId(roomId) || !validId(quizId) || !answersText || answersText.length > 100000) {
+  if (
+    !validId(roomId) ||
+    !validId(quizId) ||
+    !answersText ||
+    answersText.length > 100000
+  ) {
     return { success: false, message: "Invalid quiz submission." };
   }
 
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(answersText);
   } catch {
@@ -441,19 +570,36 @@ export async function submitClassroomQuiz(formData: FormData) {
   }
 
   const auth = await getAuthorisedStudent(roomId);
-  if ("error" in auth) return { success: false, message: auth.error };
+  if ("error" in auth) {
+    return { success: false, message: auth.error };
+  }
 
   const { data: quiz, error } = await loadQuiz(
-    auth.admin, auth.student.school_id, roomId, quizId
+    auth.admin,
+    auth.student.school_id,
+    roomId,
+    quizId
   );
 
-  if (error || !quiz) return { success: false, message: "Quiz not found." };
+  if (error || !quiz) {
+    return { success: false, message: "Quiz not found." };
+  }
+
   if (quiz.status !== "published") {
-    return { success: false, message: "This quiz is no longer available." };
+    return {
+      success: false,
+      message: "This quiz is no longer available.",
+    };
   }
 
   const questions = validateQuestions(quiz.questions);
-  if (!questions) return { success: false, message: "This quiz has invalid questions." };
+
+  if (!questions) {
+    return {
+      success: false,
+      message: "This quiz has invalid questions.",
+    };
+  }
 
   const { data: attempt, error: attemptError } = await auth.admin
     .from("classroom_quiz_attempts")
@@ -464,32 +610,49 @@ export async function submitClassroomQuiz(formData: FormData) {
     .maybeSingle();
 
   if (attemptError || !attempt) {
-    return { success: false, message: "Start the quiz before submitting." };
+    return {
+      success: false,
+      message: "Start the quiz before submitting.",
+    };
   }
 
   if (attempt.status !== "in_progress" || attempt.submitted_at) {
-    return { success: false, message: "This quiz attempt has already been submitted." };
+    return {
+      success: false,
+      message: "This quiz attempt has already been submitted.",
+    };
   }
 
-  const deadline = getDeadline(attempt.started_at, quiz.duration_minutes, quiz.closes_at);
+  const deadline = getDeadline(
+    attempt.started_at,
+    quiz.duration_minutes,
+    quiz.closes_at
+  );
+
   if (!Number.isFinite(deadline)) {
     return { success: false, message: "The quiz deadline is invalid." };
   }
 
   const expired = Date.now() >= deadline;
 
-  // At expiry, only use answers previously saved by the server.
-  // Before expiry, validate and save the final answers sent by the student.
+  // After expiry, only answers already saved on the server are accepted.
   const answers = expired
-    ? (validateAnswers(questions, attempt.answers || {}) || {})
+    ? validateAnswers(questions, attempt.answers || {}) || {}
     : validateAnswers(questions, parsed);
 
   if (!answers) {
-    return { success: false, message: "One or more answers are invalid." };
+    return {
+      success: false,
+      message: "One or more answers are invalid.",
+    };
   }
 
   const finalised = await finaliseAttempt(
-    auth.admin, quiz, attempt, questions, answers
+    auth.admin,
+    quiz,
+    attempt,
+    questions,
+    answers
   );
 
   if (!finalised.success) return finalised;
@@ -498,11 +661,14 @@ export async function submitClassroomQuiz(formData: FormData) {
   revalidatePath(`/teacher-portal/classrooms/${roomId}`);
 
   return {
-    success: true,
+    success: true as const,
     message: expired
       ? "Time expired. Your saved answers were submitted and marked."
       : "Your quiz was submitted and marked successfully.",
-    ...finalised,
+    score: finalised.score,
+    maxScore: finalised.maxScore,
+    correctCount: finalised.correctCount,
+    totalQuestions: finalised.totalQuestions,
     expired,
   };
 }
