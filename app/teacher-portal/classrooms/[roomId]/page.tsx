@@ -4,6 +4,7 @@ import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import GradingForm from "./grading-form";
+import MaterialManager from "./material-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,19 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
     .maybeSingle();
 
   if (roomError || !room) notFound();
+
+  // Load learning materials belonging to this teacher and classroom.
+  const { data: materials, error: materialsError } = await admin
+    .from("classroom_materials")
+    .select("id, title, body, attachment_url, published, created_at")
+    .eq("school_id", teacher.school_id)
+    .eq("room_id", room.id)
+    .eq("teacher_id", teacher.id)
+    .order("created_at", { ascending: false });
+
+  if (materialsError) {
+    throw new Error("Unable to load classroom learning materials.");
+  }
 
   const { data: assignments, error: assignmentsError } = await admin
     .from("classroom_assignments")
@@ -163,6 +177,11 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
             Teacher: {teacher.full_name}
           </p>
         </header>
+
+        <MaterialManager
+          roomId={room.id}
+          materials={materials || []}
+        />
 
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">
