@@ -14,9 +14,7 @@ type PageProps = {
   params: Promise<{ roomId: string }>;
 };
 
-export default async function TeacherClassroomPage({
-  params,
-}: PageProps) {
+export default async function TeacherClassroomPage({ params }: PageProps) {
   const { roomId } = await params;
 
   if (
@@ -28,7 +26,6 @@ export default async function TeacherClassroomPage({
   }
 
   const supabase = await createClient();
-
   const {
     data: { user },
     error: authError,
@@ -72,7 +69,6 @@ export default async function TeacherClassroomPage({
 
   if (!membership) redirect("/sign-in");
 
-  // Teachers can access only their own classrooms.
   const { data: room, error: roomError } = await admin
     .from("classroom_rooms")
     .select("id, title, description, class_id, status, created_at")
@@ -83,7 +79,6 @@ export default async function TeacherClassroomPage({
 
   if (roomError || !room) notFound();
 
-  // Load learning materials belonging to this teacher and classroom.
   const { data: materials, error: materialsError } = await admin
     .from("classroom_materials")
     .select("id, title, body, attachment_url, published, created_at")
@@ -96,7 +91,6 @@ export default async function TeacherClassroomPage({
     throw new Error("Unable to load classroom learning materials.");
   }
 
-  // Load assignments belonging to this classroom.
   const { data: assignments, error: assignmentsError } = await admin
     .from("classroom_assignments")
     .select(
@@ -111,7 +105,6 @@ export default async function TeacherClassroomPage({
     throw new Error("Unable to load classroom assignments.");
   }
 
-  // Load quizzes belonging only to this teacher and classroom.
   const { data: quizzes, error: quizzesError } = await admin
     .from("classroom_quizzes")
     .select(
@@ -128,7 +121,6 @@ export default async function TeacherClassroomPage({
 
   const assignmentIds = (assignments || []).map((item) => item.id);
 
-  // Load submissions for assignments in this classroom.
   const { data: submissions, error: submissionsError } =
     assignmentIds.length > 0
       ? await admin
@@ -145,12 +137,9 @@ export default async function TeacherClassroomPage({
     throw new Error("Unable to load student submissions.");
   }
 
-  // Create temporary links only for attachments belonging to
-  // this school, classroom and submitting student.
   const submissionsWithSignedUrls = await Promise.all(
     (submissions || []).map(async (submission) => {
       const path = submission.attachment_url;
-
       const expectedPrefix =
         `${teacher.school_id}/${room.id}/${submission.student_id}/`;
 
@@ -177,7 +166,6 @@ export default async function TeacherClassroomPage({
     })
   );
 
-  // Load only students from this teacher's school.
   const studentIds = [
     ...new Set((submissions || []).map((item) => item.student_id)),
   ];
@@ -207,80 +195,147 @@ export default async function TeacherClassroomPage({
   for (const submission of submissionsWithSignedUrls) {
     const current =
       submissionsByAssignment.get(submission.assignment_id) || [];
-
     current.push(submission);
     submissionsByAssignment.set(submission.assignment_id, current);
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-8 text-white sm:px-8">
-      <div className="mx-auto max-w-5xl">
-        <Link
-          href="/teacher-portal"
-          className="text-sm font-semibold text-blue-400 hover:text-blue-300"
-        >
-          ← Back to Teacher Portal
-        </Link>
+    <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#10213f] text-lg font-black text-white">
+              M
+            </div>
+            <div>
+              <p className="text-sm font-extrabold tracking-wide text-[#10213f]">
+                MICAN SCHOOLS CONNECT
+              </p>
+              <p className="text-xs text-slate-500">
+                Teacher Classroom Workspace
+              </p>
+            </div>
+          </div>
 
-        <header className="mt-5 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <p className="text-sm font-bold tracking-widest text-blue-400">
-            MICAN SCHOOLS CONNECT
-          </p>
-
-          <h1 className="mt-3 text-3xl font-bold">{room.title}</h1>
-
-          <p className="mt-2 text-slate-400">{school.school_name}</p>
-
-          <p className="mt-4 text-slate-300">
-            {room.description || "Your classroom workspace."}
-          </p>
-
-          <p className="mt-3 text-sm text-slate-400">
-            Teacher: {teacher.full_name}
-          </p>
-        </header>
-
-        {/* Learning materials manager */}
-        <div className="mt-6">
-          <MaterialManager
-            roomId={room.id}
-            materials={materials || []}
-          />
+          <Link
+            href="/teacher-portal"
+            className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            ← Dashboard
+          </Link>
         </div>
+      </header>
 
-        {/* Assignment creation and management */}
-        <div className="mt-6">
-          <AssignmentManager
-            roomId={room.id}
-            assignments={assignments || []}
-          />
-        </div>
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-8 sm:py-10">
+        <section className="relative overflow-hidden rounded-3xl bg-[#10213f] p-6 text-white shadow-xl sm:p-9">
+          <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border-[35px] border-white/5" />
 
-        {/* Objective quiz creation and management */}
-        <div className="mt-6">
-          <QuizManager
-            roomId={room.id}
-            quizzes={quizzes || []}
-          />
-        </div>
+          <div className="relative">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-amber-300">
+              Classroom workspace
+            </p>
+            <h1 className="mt-4 text-3xl font-bold sm:text-4xl">
+              {room.title}
+            </h1>
+            <p className="mt-3 text-sm text-slate-300">
+              {school.school_name}
+            </p>
+            <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
+              {room.description || "Manage learning activities and student work in this classroom."}
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3 text-sm">
+              <span className="rounded-lg border border-white/20 bg-white/10 px-4 py-2">
+                Teacher: {teacher.full_name}
+              </span>
+              <span className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 capitalize">
+                Status: {room.status}
+              </span>
+            </div>
+          </div>
+        </section>
 
-        {/* Student submissions and grading */}
-        <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <h2 className="text-xl font-bold">
-            Student submissions and grading
-          </h2>
+        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold text-slate-500">Learning materials</p>
+            <p className="mt-2 text-3xl font-extrabold text-[#10213f]">
+              {materials?.length || 0}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold text-slate-500">Assignments</p>
+            <p className="mt-2 text-3xl font-extrabold text-[#10213f]">
+              {assignments?.length || 0}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <p className="text-sm font-semibold text-slate-500">Quizzes</p>
+            <p className="mt-2 text-3xl font-extrabold text-[#10213f]">
+              {quizzes?.length || 0}
+            </p>
+          </div>
+        </section>
 
-          <p className="mt-2 text-sm text-slate-400">
-            Review student work, open uploaded attachments, award scores,
-            give feedback, or return work for correction.
-          </p>
+        <section className="mt-8 space-y-8">
+          <div>
+            <div className="mb-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                Learning resources
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+                Learning materials
+              </h2>
+            </div>
+            <MaterialManager roomId={room.id} materials={materials || []} />
+          </div>
+
+          <div>
+            <div className="mb-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                Class activities
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+                Assignments
+              </h2>
+            </div>
+            <AssignmentManager
+              roomId={room.id}
+              assignments={assignments || []}
+            />
+          </div>
+
+          <div>
+            <div className="mb-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                Assessment tools
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+                Quizzes and tests
+              </h2>
+            </div>
+            <QuizManager roomId={room.id} quizzes={quizzes || []} />
+          </div>
+        </section>
+
+        <section className="mt-9 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+              Student assessment
+            </p>
+            <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+              Student submissions and grading
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-500">
+              Review student work, open uploaded attachments, award scores,
+              provide feedback or return work for correction.
+            </p>
+          </div>
 
           {!assignments || assignments.length === 0 ? (
-            <p className="mt-5 rounded-xl bg-slate-800 p-5 text-slate-400">
+            <p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">
               No assignments have been created for this classroom yet.
             </p>
           ) : (
-            <div className="mt-5 space-y-5">
+            <div className="mt-6 space-y-5">
               {assignments.map((assignment) => {
                 const assignmentSubmissions =
                   submissionsByAssignment.get(assignment.id) || [];
@@ -288,29 +343,24 @@ export default async function TeacherClassroomPage({
                 return (
                   <article
                     key={assignment.id}
-                    className="rounded-xl border border-slate-700 bg-slate-800 p-5"
+                    className="rounded-2xl border border-slate-200 bg-slate-50 p-5"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <h3 className="text-lg font-bold">
+                        <h3 className="text-lg font-bold text-[#10213f]">
                           {assignment.title}
                         </h3>
-
-                        <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-300">
+                        <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">
                           {assignment.instructions}
                         </p>
                       </div>
-
-                      <span className="rounded-full bg-slate-900 px-3 py-1 text-xs text-blue-300">
+                      <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold capitalize text-blue-800">
                         {assignment.status}
                       </span>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-400">
-                      <span>
-                        Maximum score: {assignment.max_score}
-                      </span>
-
+                    <div className="mt-4 flex flex-wrap gap-4 text-xs text-slate-500">
+                      <span>Maximum score: {assignment.max_score}</span>
                       <span>
                         Deadline:{" "}
                         {assignment.due_at
@@ -320,17 +370,16 @@ export default async function TeacherClassroomPage({
                             )
                           : "Not specified"}
                       </span>
-
-                      <span>
-                        Submissions: {assignmentSubmissions.length}
-                      </span>
+                      <span>Submissions: {assignmentSubmissions.length}</span>
                     </div>
 
-                    <div className="mt-5 border-t border-slate-700 pt-5">
-                      <h4 className="font-semibold">Student work</h4>
+                    <div className="mt-5 border-t border-slate-200 pt-5">
+                      <h4 className="font-bold text-[#10213f]">
+                        Student work
+                      </h4>
 
                       {assignmentSubmissions.length === 0 ? (
-                        <p className="mt-3 rounded-lg bg-slate-900 p-4 text-sm text-slate-400">
+                        <p className="mt-3 rounded-xl bg-white p-4 text-sm text-slate-500">
                           No student has submitted this assignment yet.
                         </p>
                       ) : (
@@ -343,27 +392,24 @@ export default async function TeacherClassroomPage({
                             return (
                               <div
                                 key={submission.id}
-                                className="rounded-lg border border-slate-700 bg-slate-900 p-4"
+                                className="rounded-xl border border-slate-200 bg-white p-4"
                               >
                                 <div className="flex flex-wrap justify-between gap-2">
                                   <div>
-                                    <p className="font-semibold">
+                                    <p className="font-bold text-[#10213f]">
                                       {student?.full_name || "Student"}
                                     </p>
-
-                                    <p className="text-xs text-slate-400">
+                                    <p className="text-xs text-slate-500">
                                       Admission number:{" "}
-                                      {student?.admission_number ||
-                                        "Unavailable"}
+                                      {student?.admission_number || "Unavailable"}
                                     </p>
                                   </div>
-
-                                  <span className="text-xs text-blue-300">
+                                  <span className="text-xs font-semibold capitalize text-blue-700">
                                     {submission.status}
                                   </span>
                                 </div>
 
-                                <p className="mt-4 text-xs text-slate-400">
+                                <p className="mt-4 text-xs text-slate-500">
                                   Submitted:{" "}
                                   {submission.submitted_at
                                     ? new Date(
@@ -374,7 +420,7 @@ export default async function TeacherClassroomPage({
                                     : "Not available"}
                                 </p>
 
-                                <div className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-800 p-4 text-sm leading-7 text-slate-200">
+                                <div className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-50 p-4 text-sm leading-7 text-slate-700">
                                   {submission.answer_text ||
                                     "No written answer provided."}
                                 </div>
@@ -384,7 +430,7 @@ export default async function TeacherClassroomPage({
                                     href={submission.attachment_signed_url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="mt-3 inline-flex rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600"
+                                    className="mt-3 inline-flex rounded-lg bg-[#10213f] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900"
                                   >
                                     Open student's attachment
                                   </a>
@@ -392,24 +438,21 @@ export default async function TeacherClassroomPage({
 
                                 {submission.attachment_url &&
                                   !submission.attachment_signed_url && (
-                                    <p className="mt-3 text-sm text-amber-300">
-                                      This attachment is temporarily
-                                      unavailable.
+                                    <p className="mt-3 text-sm text-amber-700">
+                                      This attachment is temporarily unavailable.
                                     </p>
                                   )}
 
-                                <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                                  <p className="rounded-lg bg-slate-800 p-3 text-sm">
-                                    Score:{" "}
+                                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                                  <p className="rounded-lg bg-slate-50 p-3 text-sm">
+                                    <strong>Score:</strong>{" "}
                                     {submission.score === null
                                       ? "Not marked"
                                       : `${submission.score} / ${assignment.max_score}`}
                                   </p>
-
-                                  <p className="rounded-lg bg-slate-800 p-3 text-sm">
-                                    Feedback:{" "}
-                                    {submission.feedback ||
-                                      "No feedback yet"}
+                                  <p className="rounded-lg bg-slate-50 p-3 text-sm">
+                                    <strong>Feedback:</strong>{" "}
+                                    {submission.feedback || "No feedback yet"}
                                   </p>
                                 </div>
 
@@ -432,8 +475,13 @@ export default async function TeacherClassroomPage({
           )}
         </section>
 
-        <footer className="py-8 text-center text-sm text-slate-500">
-          MICAN SCHOOLS CONNECT · Teacher Classroom
+        <footer className="mt-12 border-t border-slate-200 py-7 text-center">
+          <p className="text-sm font-bold text-[#10213f]">
+            MICAN SCHOOLS CONNECT
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Independent School Teacher Workspace
+          </p>
         </footer>
       </div>
     </main>
