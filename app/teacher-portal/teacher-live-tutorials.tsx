@@ -59,9 +59,6 @@ export default async function TeacherLiveTutorials({
       timeZone: "Africa/Lagos",
     });
 
-  // FIX 1:
-  // These wrappers return Promise<void>, as required by form action.
-  // The original actions still perform all validation and database work.
   async function createTutorialFormAction(
     formData: FormData
   ): Promise<void> {
@@ -71,12 +68,15 @@ export default async function TeacherLiveTutorials({
       await createTeacherLiveTutorial(formData);
 
     if (!result.success) {
+      console.error(
+        "Create teacher live tutorial:",
+        result.message
+      );
+
       throw new Error(result.message);
     }
   }
 
-  // FIX 2:
-  // Used by both the Start and Cancel forms.
   async function updateTutorialFormAction(
     formData: FormData
   ): Promise<void> {
@@ -86,6 +86,11 @@ export default async function TeacherLiveTutorials({
       await updateTeacherLiveTutorialStatus(formData);
 
     if (!result.success) {
+      console.error(
+        "Update teacher live tutorial:",
+        result.message
+      );
+
       throw new Error(result.message);
     }
   }
@@ -149,7 +154,7 @@ export default async function TeacherLiveTutorials({
                 name="title"
                 required
                 minLength={3}
-                maxLength={120}
+                maxLength={150}
                 placeholder="e.g. Algebra revision"
                 className="rounded-xl border border-slate-300 px-3 py-3"
               />
@@ -161,7 +166,7 @@ export default async function TeacherLiveTutorials({
               <input
                 name="subject"
                 required
-                maxLength={80}
+                maxLength={100}
                 placeholder="Mathematics"
                 className="rounded-xl border border-slate-300 px-3 py-3"
               />
@@ -173,7 +178,7 @@ export default async function TeacherLiveTutorials({
               <input
                 name="topic"
                 required
-                maxLength={120}
+                maxLength={150}
                 placeholder="Linear equations"
                 className="rounded-xl border border-slate-300 px-3 py-3"
               />
@@ -191,7 +196,7 @@ export default async function TeacherLiveTutorials({
             </label>
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
-              End date and time
+              Planned end date and time
 
               <input
                 name="scheduledEnd"
@@ -199,6 +204,11 @@ export default async function TeacherLiveTutorials({
                 required
                 className="rounded-xl border border-slate-300 px-3 py-3"
               />
+
+              <span className="text-xs font-normal text-slate-500">
+                This is the planned end time. There is no four-hour
+                maximum.
+              </span>
             </label>
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">
@@ -207,7 +217,7 @@ export default async function TeacherLiveTutorials({
               <textarea
                 name="description"
                 rows={3}
-                maxLength={1500}
+                maxLength={2000}
                 placeholder="What students should expect to learn"
                 className="rounded-xl border border-slate-300 px-3 py-3"
               />
