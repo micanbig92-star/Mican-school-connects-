@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import CreateRoomForm from "./create-room-form";
+import TeacherLiveTutorials from "./teacher-live-tutorials";
 
 export const dynamic = "force-dynamic";
 
@@ -189,17 +190,14 @@ export default async function TeacherPortalPage() {
                 create assignments and prepare quizzes from one workspace.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <a
-                  href="#my-classrooms"
-                  className="rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-[#10213f] transition hover:bg-amber-200"
-                >
+                <a href="#my-classrooms" className="rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-[#10213f] transition hover:bg-amber-200">
                   View my classrooms →
                 </a>
-                <a
-                  href="#create-classroom"
-                  className="rounded-xl border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
-                >
+                <a href="#create-classroom" className="rounded-xl border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
                   Create classroom
+                </a>
+                <a href="#teacher-live-tutorials" className="rounded-xl border border-emerald-300/50 px-5 py-3 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-400/10">
+                  Teacher live tutorials
                 </a>
               </div>
             </div>
@@ -230,10 +228,10 @@ export default async function TeacherPortalPage() {
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
-              { label: "Assigned classes", count: classes.length, note: "Classes assigned by your school", symbol: "C", color: "blue" },
-              { label: "Classrooms", count: rooms?.length || 0, note: "Your teaching spaces", symbol: "R", color: "amber" },
-              { label: "Learning materials", count: materialsCount, note: "Resources you have created", symbol: "M", color: "emerald" },
-              { label: "Assessments", count: assignmentsCount + quizzesCount, note: `${assignmentsCount} assignments · ${quizzesCount} quizzes`, symbol: "A", color: "violet" },
+              { label: "Assigned classes", count: classes.length, note: "Classes assigned by your school", symbol: "C" },
+              { label: "Classrooms", count: rooms?.length || 0, note: "Your teaching spaces", symbol: "R" },
+              { label: "Learning materials", count: materialsCount, note: "Resources you have created", symbol: "M" },
+              { label: "Assessments", count: assignmentsCount + quizzesCount, note: `${assignmentsCount} assignments · ${quizzesCount} quizzes`, symbol: "A" },
             ].map((stat) => (
               <article key={stat.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between">
@@ -301,6 +299,15 @@ export default async function TeacherPortalPage() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* NEW: TEACHER-MANAGED LIVE TUTORIALS */}
+        <section id="teacher-live-tutorials" className="mt-9 scroll-mt-24">
+          <TeacherLiveTutorials
+            classes={classes}
+            teacherId={teacher.id}
+            schoolId={teacher.school_id}
+          />
         </section>
 
         <section id="create-classroom" className="mt-9 scroll-mt-24">
