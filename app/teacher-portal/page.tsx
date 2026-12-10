@@ -15,9 +15,7 @@ export default async function TeacherPortalPage() {
     error: authError,
   } = await supabase.auth.getUser();
 
-  if (authError || !user) {
-    redirect("/sign-in");
-  }
+  if (authError || !user) redirect("/sign-in");
 
   const admin = createAdminClient();
 
@@ -44,9 +42,7 @@ export default async function TeacherPortalPage() {
     .eq("status", "approved")
     .maybeSingle();
 
-  if (schoolError || !school) {
-    redirect("/sign-in");
-  }
+  if (schoolError || !school) redirect("/sign-in");
 
   const { data: membership, error: membershipError } = await admin
     .from("school_memberships")
@@ -57,9 +53,7 @@ export default async function TeacherPortalPage() {
     .eq("status", "active")
     .maybeSingle();
 
-  if (membershipError || !membership) {
-    redirect("/sign-in");
-  }
+  if (membershipError || !membership) redirect("/sign-in");
 
   const { data: assignments, error: assignmentsError } = await admin
     .from("teacher_class_assignments")
@@ -92,9 +86,7 @@ export default async function TeacherPortalPage() {
       .is("deleted_at", null)
       .order("class_name", { ascending: true });
 
-    if (error) {
-      throw new Error("Unable to load your classes.");
-    }
+    if (error) throw new Error("Unable to load your classes.");
 
     classes = data || [];
   }
@@ -155,130 +147,277 @@ export default async function TeacherPortalPage() {
       : "Class unavailable";
   };
 
+  const firstName = teacher.full_name.trim().split(/\s+/)[0] || "Teacher";
+
   return (
-    <main className="min-h-screen bg-slate-950 px-4 py-8 text-white sm:px-8">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <div>
-            <p className="text-sm font-bold tracking-widest text-blue-400">
-              MICAN SCHOOLS CONNECT
-            </p>
+    <main className="min-h-screen bg-[#f4f6fa] text-slate-900">
+      {/* Top navigation */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#10213f] text-lg font-black text-white">
+              M
+            </div>
 
-            <h1 className="mt-3 text-3xl font-bold">
-              Teacher Portal
-            </h1>
-
-            <p className="mt-2 text-slate-400">
-              Welcome, {teacher.full_name}
-            </p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-wide text-[#10213f]">
+                MICAN SCHOOLS CONNECT
+              </p>
+              <p className="text-xs text-slate-500">
+                School Teacher Workspace
+              </p>
+            </div>
           </div>
 
           <form action="/auth/sign-out" method="post">
             <button
               type="submit"
-              className="rounded-lg border border-slate-600 px-4 py-2 text-sm font-semibold hover:bg-slate-800"
+              className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
             >
               Sign out
             </button>
           </form>
-        </header>
+        </div>
+      </header>
 
-        <section className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <article className="rounded-xl border border-slate-700 bg-slate-900 p-5">
-            <p className="text-sm text-slate-400">School</p>
-            <h2 className="mt-2 font-semibold">
-              {school.school_name}
-            </h2>
-          </article>
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-8 sm:py-10">
+        {/* Welcome section */}
+        <section className="relative overflow-hidden rounded-3xl bg-[#10213f] p-6 text-white shadow-xl sm:p-9">
+          <div className="pointer-events-none absolute -right-20 -top-28 h-80 w-80 rounded-full border-[35px] border-white/5" />
+          <div className="pointer-events-none absolute -bottom-36 right-40 h-72 w-72 rounded-full border-[25px] border-amber-300/10" />
 
-          <article className="rounded-xl border border-slate-700 bg-slate-900 p-5">
-            <p className="text-sm text-slate-400">Staff number</p>
-            <h2 className="mt-2 font-semibold">
-              {teacher.staff_number}
-            </h2>
-          </article>
-
-          <article className="rounded-xl border border-slate-700 bg-slate-900 p-5">
-            <p className="text-sm text-slate-400">Assigned classes</p>
-            <h2 className="mt-2 text-3xl font-bold">
-              {classes.length}
-            </h2>
-          </article>
-
-          <article className="rounded-xl border border-slate-700 bg-slate-900 p-5">
-            <p className="text-sm text-slate-400">Classrooms</p>
-            <h2 className="mt-2 text-3xl font-bold">
-              {rooms?.length || 0}
-            </h2>
-          </article>
-        </section>
-
-        <section className="mb-8 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <h2 className="text-xl font-bold">
-            Teaching overview
-          </h2>
-
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-800 p-5">
-              <p className="text-sm text-slate-400">
-                Learning materials
+          <div className="relative z-10 flex flex-wrap items-end justify-between gap-6">
+            <div className="max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-[0.22em] text-amber-300">
+                Teacher dashboard
               </p>
-              <p className="mt-2 text-3xl font-bold">
-                {materialsCount}
+
+              <h1 className="mt-4 text-3xl font-bold leading-tight sm:text-4xl">
+                Welcome back, {firstName}.
+              </h1>
+
+              <p className="mt-3 max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
+                Manage your classrooms, organise learning materials,
+                create assignments and prepare quizzes from one workspace.
               </p>
+
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a
+                  href="#my-classrooms"
+                  className="rounded-xl bg-amber-300 px-5 py-3 text-sm font-bold text-[#10213f] transition hover:bg-amber-200"
+                >
+                  View my classrooms →
+                </a>
+
+                <a
+                  href="#create-classroom"
+                  className="rounded-xl border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+                >
+                  Create classroom
+                </a>
+              </div>
             </div>
 
-            <div className="rounded-xl bg-slate-800 p-5">
-              <p className="text-sm text-slate-400">
-                Assignments
+            <div className="min-w-[190px] rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Your school
               </p>
-              <p className="mt-2 text-3xl font-bold">
-                {assignmentsCount}
+              <p className="mt-2 text-lg font-bold">
+                {school.school_name}
               </p>
-            </div>
-
-            <div className="rounded-xl bg-slate-800 p-5">
-              <p className="text-sm text-slate-400">
-                Quizzes
+              <div className="mt-4 h-px bg-white/15" />
+              <p className="mt-3 text-xs text-slate-300">
+                Staff number
               </p>
-              <p className="mt-2 text-3xl font-bold">
-                {quizzesCount}
+              <p className="mt-1 font-semibold text-amber-200">
+                {teacher.staff_number}
               </p>
             </div>
           </div>
-
-          <p className="mt-4 text-sm text-slate-400">
-            Your teaching materials and classroom activities will be
-            organised around the classes assigned to you.
-          </p>
         </section>
 
-        <section className="mb-8 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <h2 className="text-xl font-bold">
-            My assigned classes
-          </h2>
+        {/* Overview statistics */}
+        <section className="mt-7">
+          <div className="mb-4">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
+              At a glance
+            </p>
+            <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+              Your teaching overview
+            </h2>
+          </div>
 
-          <p className="mt-2 text-sm text-slate-400">
-            Only classes assigned to your teacher account are shown here.
-          </p>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-500">
+                  Assigned classes
+                </p>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-800">
+                  C
+                </span>
+              </div>
+              <p className="mt-4 text-3xl font-extrabold text-[#10213f]">
+                {classes.length}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Classes assigned by your school
+              </p>
+            </article>
+
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-500">
+                  Classrooms
+                </p>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-lg font-bold text-amber-800">
+                  R
+                </span>
+              </div>
+              <p className="mt-4 text-3xl font-extrabold text-[#10213f]">
+                {rooms?.length || 0}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Your teaching spaces
+              </p>
+            </article>
+
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-500">
+                  Learning materials
+                </p>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-lg font-bold text-emerald-800">
+                  M
+                </span>
+              </div>
+              <p className="mt-4 text-3xl font-extrabold text-[#10213f]">
+                {materialsCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Resources you have created
+              </p>
+            </article>
+
+            <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold text-slate-500">
+                  Assessments
+                </p>
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-50 text-lg font-bold text-violet-800">
+                  A
+                </span>
+              </div>
+              <p className="mt-4 text-3xl font-extrabold text-[#10213f]">
+                {assignmentsCount + quizzesCount}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {assignmentsCount} assignments · {quizzesCount} quizzes
+              </p>
+            </article>
+          </div>
+        </section>
+
+        {/* Quick navigation */}
+        <section className="mt-9">
+          <div className="mb-4">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
+              Workspace
+            </p>
+            <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+              Quick access
+            </h2>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <a
+              href="#my-classes"
+              className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+            >
+              <p className="text-sm font-bold text-[#10213f]">
+                My assigned classes
+              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                View the classes allocated to your teacher account.
+              </p>
+              <p className="mt-4 text-sm font-bold text-blue-700">
+                View classes →
+              </p>
+            </a>
+
+            <a
+              href="#create-classroom"
+              className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+            >
+              <p className="text-sm font-bold text-[#10213f]">
+                Create a classroom
+              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Set up a new teaching space for an assigned class.
+              </p>
+              <p className="mt-4 text-sm font-bold text-blue-700">
+                Get started →
+              </p>
+            </a>
+
+            <a
+              href="#my-classrooms"
+              className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"
+            >
+              <p className="text-sm font-bold text-[#10213f]">
+                Manage classrooms
+              </p>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Open a classroom to manage materials, assignments and quizzes.
+              </p>
+              <p className="mt-4 text-sm font-bold text-blue-700">
+                Open workspace →
+              </p>
+            </a>
+          </div>
+        </section>
+
+        {/* Assigned classes */}
+        <section id="my-classes" className="mt-9 scroll-mt-24">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
+                Teaching allocation
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+                My assigned classes
+              </h2>
+            </div>
+
+            <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-800">
+              {classes.length} assigned
+            </span>
+          </div>
 
           {classes.length === 0 ? (
-            <div className="mt-5 rounded-xl bg-slate-800 p-5 text-slate-400">
-              No classes have been assigned to you yet.
-              Please contact your school administrator.
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-7 text-center">
+              <h3 className="font-bold text-[#10213f]">
+                No assigned classes yet
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Please contact your school administrator to assign
+                classes to your teacher account.
+              </p>
             </div>
           ) : (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {classes.map((item) => (
                 <article
                   key={item.id}
-                  className="rounded-xl border border-slate-700 bg-slate-800 p-5"
+                  className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
                 >
-                  <h3 className="text-lg font-bold">
+                  <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                    Assigned class
+                  </p>
+                  <h3 className="mt-3 text-xl font-bold text-[#10213f]">
                     {item.class_name} {item.arm || ""}
                   </h3>
-
-                  <p className="mt-2 text-sm text-slate-400">
+                  <p className="mt-2 text-sm text-slate-500">
                     Academic year: {item.academic_year}
                   </p>
                 </article>
@@ -287,75 +426,126 @@ export default async function TeacherPortalPage() {
           )}
         </section>
 
-        <CreateRoomForm classes={classes} />
+        {/* Create classroom */}
+        <section id="create-classroom" className="mt-9 scroll-mt-24">
+          <div className="mb-4">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
+              Classroom setup
+            </p>
+            <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+              Create a new classroom
+            </h2>
+            <p className="mt-2 text-sm text-slate-500">
+              Create a classroom under one of the classes assigned to you.
+            </p>
+          </div>
 
-        <section className="mb-8 rounded-2xl border border-slate-700 bg-slate-900 p-6">
-          <h2 className="text-xl font-bold">
-            My classrooms
-          </h2>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <CreateRoomForm classes={classes} />
+          </div>
+        </section>
 
-          <p className="mt-2 text-sm text-slate-400">
-            Classrooms created for your assigned teaching work.
-          </p>
+        {/* Classrooms */}
+        <section id="my-classrooms" className="mt-9 scroll-mt-24">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
+                Your teaching spaces
+              </p>
+              <h2 className="mt-1 text-xl font-bold text-[#10213f]">
+                My classrooms
+              </h2>
+              <p className="mt-2 text-sm text-slate-500">
+                Open a classroom to manage its learning activities.
+              </p>
+            </div>
+
+            <span className="rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+              {rooms?.length || 0} classrooms
+            </span>
+          </div>
 
           {!rooms || rooms.length === 0 ? (
-            <div className="mt-5 rounded-xl bg-slate-800 p-5 text-slate-400">
-              You do not have any classrooms yet.
-              Create your first classroom above after your school
-              administrator assigns you a class.
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-7 text-center">
+              <h3 className="font-bold text-[#10213f]">
+                Your classrooms will appear here
+              </h3>
+              <p className="mt-2 text-sm leading-6 text-slate-500">
+                Create your first classroom above after your school
+                administrator assigns you a class.
+              </p>
             </div>
           ) : (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-5 md:grid-cols-2">
               {rooms.map((room) => (
                 <article
                   key={room.id}
-                  className="rounded-xl border border-slate-700 bg-slate-800 p-5"
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:shadow-md"
                 >
-                  <h3 className="text-lg font-bold">
-                    {room.title}
-                  </h3>
+                  <div className="border-b border-slate-100 p-5 sm:p-6">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                          Classroom
+                        </p>
+                        <h3 className="mt-2 text-xl font-bold text-[#10213f]">
+                          {room.title}
+                        </h3>
+                      </div>
 
-                  <p className="mt-2 text-sm text-slate-400">
-                    Class: {className(room.class_id)}
-                  </p>
+                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold capitalize text-emerald-800">
+                        {room.status}
+                      </span>
+                    </div>
 
-                  {room.description && (
-                    <p className="mt-2 text-sm text-slate-300">
-                      {room.description}
+                    <p className="mt-2 text-sm text-slate-500">
+                      Class: {className(room.class_id)}
                     </p>
-                  )}
 
-                  <div className="mt-4 rounded-lg bg-slate-900 p-3">
-                    <p className="text-xs text-slate-400">
-                      Student join code
-                    </p>
-
-                    <p className="mt-1 font-mono font-bold tracking-wider text-blue-300">
-                      {room.join_code}
-                    </p>
+                    {room.description && (
+                      <p className="mt-3 text-sm leading-6 text-slate-600">
+                        {room.description}
+                      </p>
+                    )}
                   </div>
 
-                  <p className="mt-3 text-xs text-slate-400">
-                    Status: {room.status}
-                  </p>
+                  <div className="bg-slate-50 p-5 sm:p-6">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Student classroom join code
+                    </p>
 
-                  <Link
-                    href={`/teacher-portal/classrooms/${room.id}`}
-                    className="mt-5 inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
-                  >
-                    Open Classroom
-                    <span className="ml-2" aria-hidden="true">
-                      →
-                    </span>
-                  </Link>
+                    <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                      <span className="font-mono text-xl font-extrabold tracking-[0.18em] text-[#10213f]">
+                        {room.join_code}
+                      </span>
+                      <span className="text-xs font-semibold text-emerald-700">
+                        Active code
+                      </span>
+                    </div>
+
+                    <Link
+                      href={`/teacher-portal/classrooms/${room.id}`}
+                      className="mt-4 flex w-full items-center justify-center rounded-xl bg-[#10213f] px-5 py-3.5 text-sm font-bold text-white transition hover:bg-blue-900"
+                    >
+                      Open Classroom Workspace
+                      <span className="ml-2" aria-hidden="true">
+                        →
+                      </span>
+                    </Link>
+                  </div>
                 </article>
               ))}
             </div>
           )}
         </section>
 
-        <footer className="py-6 text-center text-sm text-slate-500">
-          MICAN SCHOOLS CONNECT · Teacher Workspace
+        <footer className="mt-12 border-t border-slate-200 py-7 text-center">
+          <p className="text-sm font-bold tracking-wide text-[#10213f]">
+            MICAN SCHOOLS CONNECT
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Independent School Teacher Workspace
+          </p>
         </footer>
       </div>
     </main>
