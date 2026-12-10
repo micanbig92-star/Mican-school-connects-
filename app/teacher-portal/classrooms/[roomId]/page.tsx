@@ -8,6 +8,7 @@ import MaterialManager from "./material-manager";
 import AssignmentManager from "./assignment-manager";
 import QuizManager from "./quiz-manager";
 import StudentRoster from "./student-roster";
+import StudentProgress from "./student-progress";
 
 export const dynamic = "force-dynamic";
 
@@ -191,6 +192,22 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
     throw new Error("Unable to load student submissions.");
   }
 
+  // Load quiz attempts only for quizzes in this classroom and this school.
+  const quizIds = (quizzes || []).map((quiz) => quiz.id);
+
+  const { data: quizAttempts, error: quizAttemptsError } =
+    quizIds.length > 0
+      ? await admin
+          .from("classroom_quiz_attempts")
+          .select("quiz_id, student_id, score, status")
+          .eq("school_id", teacher.school_id)
+          .in("quiz_id", quizIds)
+      : { data: [], error: null };
+
+  if (quizAttemptsError) {
+    throw new Error("Unable to load student quiz progress.");
+  }
+
   const submissionsWithSignedUrls = await Promise.all(
     (submissions || []).map(async (submission) => {
       const path = submission.attachment_url;
@@ -334,6 +351,19 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
 
         <section className="mt-8 space-y-8">
           <StudentRoster students={rosterStudents} />
+
+          <StudentProgress
+            students={rosterStudents}
+            assignments={assignments || []}
+            submissions={(submissions || []).map((submission) => ({
+              assignment_id: submission.assignment_id,
+              student_id: submission.student_id,
+              score: submission.score,
+              status: submission.status,
+            }))}
+            quizzes={quizzes || []}
+            attempts={quizAttempts || []}
+          />
 
           <div>
             <div className="mb-4">
