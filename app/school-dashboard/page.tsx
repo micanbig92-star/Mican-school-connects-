@@ -302,6 +302,7 @@ export default async function SchoolDashboardPage() {
                 <small>Open announcements management →</small>
               </Link>
 
+              {/* EXISTING MAIN MICAN LIVE LEARNING */}
               <Link
                 href={`/school-dashboard/live-learning/${school.id}`}
                 className="dashboard-module dashboard-live-module"
@@ -314,6 +315,21 @@ export default async function SchoolDashboardPage() {
                   access for your school.
                 </p>
                 <small>Open MICAN LIVE LEARNING →</small>
+              </Link>
+
+              {/* NEW SCHOOL-SPECIFIC TEACHER LIVE ATTENDANCE */}
+              <Link
+                href={`/school-dashboard/teacher-live-tutorials/${school.id}`}
+                className="dashboard-module"
+                style={{ color: "inherit", textDecoration: "none" }}
+              >
+                <span>🎥</span>
+                <h3>Teacher Live Tutorial Attendance</h3>
+                <p>
+                  View attendance records for students who joined live
+                  tutorials created by your school's teachers.
+                </p>
+                <small>Open teacher live attendance →</small>
               </Link>
             </div>
           </section>
