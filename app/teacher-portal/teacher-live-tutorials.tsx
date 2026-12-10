@@ -126,6 +126,18 @@ export default async function TeacherLiveTutorials({
             action={createTutorialFormAction}
             className="grid gap-4 sm:grid-cols-2"
           >
+            <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 sm:col-span-2">
+              <p className="font-bold">Choose how your lesson begins</p>
+              <p className="mt-1">
+                To start immediately, select the current time or an earlier
+                time as the start time. The lesson will be created as LIVE.
+              </p>
+              <p className="mt-1">
+                To schedule for later, select a future start time. The lesson
+                will appear as SCHEDULED until you start it.
+              </p>
+            </div>
+
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               Assigned class
 
@@ -193,6 +205,11 @@ export default async function TeacherLiveTutorials({
                 required
                 className="rounded-xl border border-slate-300 px-3 py-3"
               />
+
+              <span className="text-xs font-normal text-slate-500">
+                Current or past time = start immediately. Future time =
+                schedule for later.
+              </span>
             </label>
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
@@ -206,8 +223,8 @@ export default async function TeacherLiveTutorials({
               />
 
               <span className="text-xs font-normal text-slate-500">
-                This is the planned end time. There is no four-hour
-                maximum.
+                This is the planned end time, not an automatic four-hour
+                limit. The teacher ends the lesson manually.
               </span>
             </label>
 
@@ -227,7 +244,7 @@ export default async function TeacherLiveTutorials({
               type="submit"
               className="rounded-xl bg-blue-700 px-5 py-3 font-bold text-white hover:bg-blue-800 sm:col-span-2"
             >
-              Schedule Class Live Tutorial
+              Create / Schedule Class Live Tutorial
             </button>
           </form>
         )}
