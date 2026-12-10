@@ -99,11 +99,12 @@ export async function POST(request: NextRequest) {
   const start = new Date(tutorial.scheduled_start).getTime();
   const end = new Date(tutorial.scheduled_end).getTime();
 
+  // Students may continue joining after the planned end time
+  // while the teacher keeps the tutorial status set to live.
   if (
     !Number.isFinite(start) ||
     !Number.isFinite(end) ||
-    now < start - 15 * 60 * 1000 ||
-    now > end
+    now < start - 15 * 60 * 1000
   ) {
     return fail("This tutorial is outside its scheduled time.", 403);
   }
