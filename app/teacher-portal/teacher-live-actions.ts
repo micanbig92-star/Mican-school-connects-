@@ -1,3 +1,4 @@
+
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -174,15 +175,7 @@ export async function createTeacherLiveTutorial(formData: FormData) {
     };
   }
 
-  if (
-    scheduledEnd.getTime() - scheduledStart.getTime() >
-    4 * 60 * 60 * 1000
-  ) {
-    return {
-      success: false,
-      message: "A live tutorial cannot exceed four hours.",
-    };
-  }
+  // No maximum tutorial duration is enforced.
 
   if (scheduledStart.getTime() <= Date.now()) {
     return {
@@ -316,7 +309,6 @@ export async function updateTeacherLiveTutorialStatus(
 
   const { teacher, admin } = verification;
 
-  // Number 13: include the scheduled times in this query.
   const { data: tutorial, error: tutorialError } = await admin
     .from("teacher_live_tutorials")
     .select("id, status, scheduled_start, scheduled_end")
@@ -340,9 +332,8 @@ export async function updateTeacherLiveTutorialStatus(
       };
     }
 
-    // NUMBER 13 SCHEDULING PROTECTION:
-    // A teacher may start the tutorial from 15 minutes before
-    // its scheduled start time until its scheduled end time.
+    // A teacher may start from 15 minutes before the scheduled start.
+    // The scheduled end time does not prevent starting or continuing.
     const now = Date.now();
 
     const start = new Date(
@@ -360,14 +351,11 @@ export async function updateTeacherLiveTutorialStatus(
       };
     }
 
-    if (
-      now < start - 15 * 60 * 1000 ||
-      now > end
-    ) {
+    if (now < start - 15 * 60 * 1000) {
       return {
         success: false,
         message:
-          "You can start this tutorial only within 15 minutes before its scheduled start time and before its scheduled end time.",
+          "You can start this tutorial only from 15 minutes before its scheduled start time.",
       };
     }
   }
