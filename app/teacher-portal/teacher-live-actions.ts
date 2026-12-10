@@ -149,8 +149,8 @@ export async function createTeacherLiveTutorial(formData: FormData) {
     };
   }
 
-  // datetime-local values are interpreted as Nigeria time (UTC+1).
-  const scheduledStart = new Date(
+  // Interpret datetime-local values as Nigeria time (UTC+1).
+  let scheduledStart = new Date(
     `${scheduledStartValue}:00+01:00`
   );
 
@@ -168,21 +168,26 @@ export async function createTeacherLiveTutorial(formData: FormData) {
     };
   }
 
+  const now = new Date();
+
+  // If the selected start time is now or in the past,
+  // create the tutorial as a live lesson starting immediately.
+  const startImmediately =
+    scheduledStart.getTime() <= now.getTime();
+
+  if (startImmediately) {
+    scheduledStart = now;
+  }
+
   if (scheduledEnd.getTime() <= scheduledStart.getTime()) {
     return {
       success: false,
-      message: "The end time must be after the start time.",
+      message:
+        "The planned end time must be later than the actual start time.",
     };
   }
 
   // No maximum tutorial duration is enforced.
-
-  if (scheduledStart.getTime() <= Date.now()) {
-    return {
-      success: false,
-      message: "Please choose a future start time.",
-    };
-  }
 
   const verification = await getVerifiedTeacher();
 
@@ -235,6 +240,8 @@ export async function createTeacherLiveTutorial(formData: FormData) {
 
   const tutorialId = randomUUID();
 
+  const initialStatus = startImmediately ? "live" : "scheduled";
+
   const { error: insertError } = await admin
     .from("teacher_live_tutorials")
     .insert({
@@ -248,7 +255,7 @@ export async function createTeacherLiveTutorial(formData: FormData) {
       description: description || null,
       scheduled_start: scheduledStart.toISOString(),
       scheduled_end: scheduledEnd.toISOString(),
-      status: "scheduled",
+      status: initialStatus,
       livekit_room_name: `mican-school-live-${tutorialId}`,
       created_by: user.id,
     });
@@ -270,7 +277,9 @@ export async function createTeacherLiveTutorial(formData: FormData) {
 
   return {
     success: true,
-    message: "Your live tutorial has been scheduled successfully.",
+    message: startImmediately
+      ? "Your live tutorial has been created and is ready to enter."
+      : "Your live tutorial has been scheduled successfully.",
   };
 }
 
@@ -333,7 +342,7 @@ export async function updateTeacherLiveTutorialStatus(
     }
 
     // A teacher may start from 15 minutes before the scheduled start.
-    // The scheduled end time does not prevent starting or continuing.
+    // The planned end time does not prevent starting or continuing.
     const now = Date.now();
 
     const start = new Date(
