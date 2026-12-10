@@ -108,6 +108,29 @@ export default async function StudentClassroomsPage() {
           </p>
         </header>
 
+        <section className="mt-6 rounded-2xl border border-blue-700/50 bg-slate-900 p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-blue-400">
+                Assessment records
+              </p>
+              <h2 className="mt-2 text-xl font-bold">
+                My Quiz History
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-400">
+                View your submitted quizzes, scores and assessment dates.
+              </p>
+            </div>
+
+            <Link
+              href="/student/classrooms/quiz-history"
+              className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-500"
+            >
+              View Quiz History →
+            </Link>
+          </div>
+        </section>
+
         <section className="mt-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
           <h2 className="text-xl font-bold">Join a Classroom</h2>
 
