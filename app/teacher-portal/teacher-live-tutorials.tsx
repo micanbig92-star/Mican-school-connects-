@@ -12,6 +12,11 @@ type TeacherClass = {
   arm: string | null;
 };
 
+type FormActionResult = {
+  success: boolean;
+  message: string;
+};
+
 export default async function TeacherLiveTutorials({
   classes,
   teacherId,
@@ -23,7 +28,7 @@ export default async function TeacherLiveTutorials({
 }) {
   const admin = createAdminClient();
 
-  const { data: sessions } = await admin
+  const { data: sessions, error: sessionsError } = await admin
     .from("teacher_live_tutorials")
     .select(
       "id, class_id, title, subject, topic, description, scheduled_start, scheduled_end, status"
@@ -32,8 +37,16 @@ export default async function TeacherLiveTutorials({
     .eq("school_id", schoolId)
     .order("scheduled_start", { ascending: true });
 
+  if (sessionsError) {
+    console.error(
+      "Unable to load teacher live tutorials:",
+      sessionsError.message
+    );
+  }
+
   const classLabel = (classId: string) => {
     const item = classes.find((entry) => entry.id === classId);
+
     return item
       ? `${item.class_name} ${item.arm || ""}`.trim()
       : "Class unavailable";
@@ -46,6 +59,37 @@ export default async function TeacherLiveTutorials({
       timeZone: "Africa/Lagos",
     });
 
+  // FIX 1:
+  // These wrappers return Promise<void>, as required by form action.
+  // The original actions still perform all validation and database work.
+  async function createTutorialFormAction(
+    formData: FormData
+  ): Promise<void> {
+    "use server";
+
+    const result: FormActionResult =
+      await createTeacherLiveTutorial(formData);
+
+    if (!result.success) {
+      throw new Error(result.message);
+    }
+  }
+
+  // FIX 2:
+  // Used by both the Start and Cancel forms.
+  async function updateTutorialFormAction(
+    formData: FormData
+  ): Promise<void> {
+    "use server";
+
+    const result: FormActionResult =
+      await updateTeacherLiveTutorialStatus(formData);
+
+    if (!result.success) {
+      throw new Error(result.message);
+    }
+  }
+
   return (
     <section
       id="teacher-live-tutorials"
@@ -55,15 +99,18 @@ export default async function TeacherLiveTutorials({
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-700">
           Separate school live lessons
         </p>
+
         <h2 className="mt-1 text-xl font-bold text-[#10213f]">
           My Class Live Tutorials
         </h2>
+
         <p className="mt-2 text-sm text-slate-500">
           Create and manage live lessons for your assigned classes.
           Only students in the selected class and your school can join.
         </p>
       </div>
 
+      {/* CREATE TUTORIAL */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         {classes.length === 0 ? (
           <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
@@ -71,18 +118,22 @@ export default async function TeacherLiveTutorials({
           </p>
         ) : (
           <form
-            action={createTeacherLiveTutorial}
+            action={createTutorialFormAction}
             className="grid gap-4 sm:grid-cols-2"
           >
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               Assigned class
+
               <select
                 name="classId"
                 required
                 defaultValue=""
                 className="rounded-xl border border-slate-300 bg-white px-3 py-3"
               >
-                <option value="" disabled>Select your class</option>
+                <option value="" disabled>
+                  Select your class
+                </option>
+
                 {classes.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.class_name} {item.arm || ""}
@@ -93,6 +144,7 @@ export default async function TeacherLiveTutorials({
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               Tutorial title
+
               <input
                 name="title"
                 required
@@ -105,6 +157,7 @@ export default async function TeacherLiveTutorials({
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               Subject
+
               <input
                 name="subject"
                 required
@@ -116,6 +169,7 @@ export default async function TeacherLiveTutorials({
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               Topic
+
               <input
                 name="topic"
                 required
@@ -127,6 +181,7 @@ export default async function TeacherLiveTutorials({
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               Start date and time
+
               <input
                 name="scheduledStart"
                 type="datetime-local"
@@ -137,6 +192,7 @@ export default async function TeacherLiveTutorials({
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700">
               End date and time
+
               <input
                 name="scheduledEnd"
                 type="datetime-local"
@@ -147,6 +203,7 @@ export default async function TeacherLiveTutorials({
 
             <label className="grid gap-2 text-sm font-semibold text-slate-700 sm:col-span-2">
               Lesson description
+
               <textarea
                 name="description"
                 rows={3}
@@ -166,6 +223,7 @@ export default async function TeacherLiveTutorials({
         )}
       </div>
 
+      {/* TEACHER'S TUTORIAL LIST */}
       <div className="mt-5 space-y-3">
         {!sessions?.length ? (
           <p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
@@ -182,15 +240,27 @@ export default async function TeacherLiveTutorials({
                   <h3 className="font-bold text-[#10213f]">
                     {session.title}
                   </h3>
+
                   <p className="mt-1 text-sm text-blue-700">
                     {session.subject} · {session.topic}
                   </p>
+
                   <p className="mt-1 text-xs text-slate-500">
                     {classLabel(session.class_id)}
                   </p>
                 </div>
 
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold capitalize text-slate-700">
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold capitalize ${
+                    session.status === "live"
+                      ? "bg-emerald-100 text-emerald-800"
+                      : session.status === "cancelled"
+                        ? "bg-red-100 text-red-800"
+                        : session.status === "ended"
+                          ? "bg-slate-200 text-slate-700"
+                          : "bg-amber-100 text-amber-800"
+                  }`}
+                >
                   {session.status}
                 </span>
               </div>
@@ -206,9 +276,10 @@ export default async function TeacherLiveTutorials({
                 </p>
               )}
 
+              {/* START OR CANCEL */}
               {session.status === "scheduled" && (
                 <form
-                  action={updateTeacherLiveTutorialStatus}
+                  action={updateTutorialFormAction}
                   className="mt-4 flex flex-wrap gap-2"
                 >
                   <input
@@ -216,46 +287,66 @@ export default async function TeacherLiveTutorials({
                     name="tutorialId"
                     value={session.id}
                   />
+
                   <button
+                    type="submit"
                     name="status"
                     value="live"
-                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white"
+                    className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800"
                   >
                     Start tutorial
                   </button>
+
                   <button
+                    type="submit"
                     name="status"
                     value="cancelled"
-                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700"
+                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
                   >
                     Cancel
                   </button>
                 </form>
               )}
 
+              {/* LIVE CLASSROOM AND END */}
               {session.status === "live" && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Link
                     href={`/teacher-portal/live-tutorials/${session.id}`}
-                    className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white"
+                    className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white hover:bg-blue-800"
                   >
                     Enter live classroom
                   </Link>
-                  <form action={updateTeacherLiveTutorialStatus}>
+
+                  <form action={updateTutorialFormAction}>
                     <input
                       type="hidden"
                       name="tutorialId"
                       value={session.id}
                     />
+
                     <button
+                      type="submit"
                       name="status"
                       value="ended"
-                      className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-bold text-white"
+                      className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-bold text-white hover:bg-slate-900"
                     >
                       End tutorial
                     </button>
                   </form>
                 </div>
+              )}
+
+              {session.status === "ended" && (
+                <p className="mt-4 rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-600">
+                  This tutorial has ended.
+                </p>
+              )}
+
+              {session.status === "cancelled" && (
+                <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+                  This tutorial was cancelled.
+                </p>
               )}
             </article>
           ))
