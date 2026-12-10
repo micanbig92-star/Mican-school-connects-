@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import GradingForm from "./grading-form";
 import MaterialManager from "./material-manager";
 import AssignmentManager from "./assignment-manager";
+import QuizManager from "./quiz-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +96,7 @@ export default async function TeacherClassroomPage({
     throw new Error("Unable to load classroom learning materials.");
   }
 
-  // Load assignments, including their attachment paths.
+  // Load assignments belonging to this classroom.
   const { data: assignments, error: assignmentsError } = await admin
     .from("classroom_assignments")
     .select(
@@ -108,6 +109,21 @@ export default async function TeacherClassroomPage({
 
   if (assignmentsError) {
     throw new Error("Unable to load classroom assignments.");
+  }
+
+  // Load quizzes belonging only to this teacher and classroom.
+  const { data: quizzes, error: quizzesError } = await admin
+    .from("classroom_quizzes")
+    .select(
+      "id, title, instructions, questions, duration_minutes, max_score, opens_at, closes_at, status, created_at"
+    )
+    .eq("school_id", teacher.school_id)
+    .eq("room_id", room.id)
+    .eq("teacher_id", teacher.id)
+    .order("created_at", { ascending: false });
+
+  if (quizzesError) {
+    throw new Error("Unable to load classroom quizzes.");
   }
 
   const assignmentIds = (assignments || []).map((item) => item.id);
@@ -130,7 +146,7 @@ export default async function TeacherClassroomPage({
   }
 
   // Create temporary links only for attachments belonging to
-  // the current teacher's school, classroom and submitting student.
+  // this school, classroom and submitting student.
   const submissionsWithSignedUrls = await Promise.all(
     (submissions || []).map(async (submission) => {
       const path = submission.attachment_url;
@@ -237,6 +253,14 @@ export default async function TeacherClassroomPage({
           <AssignmentManager
             roomId={room.id}
             assignments={assignments || []}
+          />
+        </div>
+
+        {/* Objective quiz creation and management */}
+        <div className="mt-6">
+          <QuizManager
+            roomId={room.id}
+            quizzes={quizzes || []}
           />
         </div>
 
