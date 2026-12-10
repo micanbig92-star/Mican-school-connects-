@@ -7,6 +7,7 @@ import GradingForm from "./grading-form";
 import MaterialManager from "./material-manager";
 import AssignmentManager from "./assignment-manager";
 import QuizManager from "./quiz-manager";
+import StudentRoster from "./student-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +79,59 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
     .maybeSingle();
 
   if (roomError || !room) notFound();
+
+  // Load enrolments belonging only to this teacher's classroom and school.
+  const { data: enrolments, error: enrolmentsError } = await admin
+    .from("classroom_room_enrolments")
+    .select("student_id, status, enrolled_at, enrolled_via")
+    .eq("school_id", teacher.school_id)
+    .eq("room_id", room.id)
+    .order("enrolled_at", { ascending: false });
+
+  if (enrolmentsError) {
+    throw new Error("Unable to load classroom student enrolments.");
+  }
+
+  const enrolledStudentIds = [
+    ...new Set((enrolments || []).map((item) => item.student_id)),
+  ];
+
+  // Fetch student details only from the teacher's own school.
+  const { data: rosterStudentRecords, error: rosterStudentsError } =
+    enrolledStudentIds.length > 0
+      ? await admin
+          .from("students")
+          .select("id, full_name, admission_number")
+          .eq("school_id", teacher.school_id)
+          .in("id", enrolledStudentIds)
+      : { data: [], error: null };
+
+  if (rosterStudentsError) {
+    throw new Error("Unable to load classroom student details.");
+  }
+
+  const rosterStudentById = new Map(
+    (rosterStudentRecords || []).map((student) => [student.id, student])
+  );
+
+  const rosterStudents = (enrolments || [])
+    .map((enrolment) => {
+      const student = rosterStudentById.get(enrolment.student_id);
+
+      // Do not display an enrolment if its student record cannot
+      // be confirmed as belonging to this school.
+      if (!student) return null;
+
+      return {
+        id: enrolment.student_id,
+        full_name: student.full_name || "Student",
+        admission_number: student.admission_number || "Unavailable",
+        status: enrolment.status,
+        enrolled_at: enrolment.enrolled_at,
+        enrolled_via: enrolment.enrolled_via,
+      };
+    })
+    .filter((student): student is NonNullable<typeof student> => student !== null);
 
   const { data: materials, error: materialsError } = await admin
     .from("classroom_materials")
@@ -166,25 +220,25 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
     })
   );
 
-  const studentIds = [
+  const submissionStudentIds = [
     ...new Set((submissions || []).map((item) => item.student_id)),
   ];
 
-  const { data: students, error: studentsError } =
-    studentIds.length > 0
+  const { data: submissionStudents, error: submissionStudentsError } =
+    submissionStudentIds.length > 0
       ? await admin
           .from("students")
           .select("id, full_name, admission_number")
           .eq("school_id", teacher.school_id)
-          .in("id", studentIds)
+          .in("id", submissionStudentIds)
       : { data: [], error: null };
 
-  if (studentsError) {
+  if (submissionStudentsError) {
     throw new Error("Unable to load student details.");
   }
 
   const studentById = new Map(
-    (students || []).map((student) => [student.id, student])
+    (submissionStudents || []).map((student) => [student.id, student])
   );
 
   const submissionsByAssignment = new Map<
@@ -241,7 +295,8 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
               {school.school_name}
             </p>
             <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-              {room.description || "Manage learning activities and student work in this classroom."}
+              {room.description ||
+                "Manage learning activities and student work in this classroom."}
             </p>
             <div className="mt-6 flex flex-wrap gap-3 text-sm">
               <span className="rounded-lg border border-white/20 bg-white/10 px-4 py-2">
@@ -256,7 +311,9 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
 
         <section className="mt-6 grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p className="text-sm font-semibold text-slate-500">Learning materials</p>
+            <p className="text-sm font-semibold text-slate-500">
+              Learning materials
+            </p>
             <p className="mt-2 text-3xl font-extrabold text-[#10213f]">
               {materials?.length || 0}
             </p>
@@ -276,6 +333,8 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
         </section>
 
         <section className="mt-8 space-y-8">
+          <StudentRoster students={rosterStudents} />
+
           <div>
             <div className="mb-4">
               <p className="text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -370,7 +429,9 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
                             )
                           : "Not specified"}
                       </span>
-                      <span>Submissions: {assignmentSubmissions.length}</span>
+                      <span>
+                        Submissions: {assignmentSubmissions.length}
+                      </span>
                     </div>
 
                     <div className="mt-5 border-t border-slate-200 pt-5">
@@ -401,7 +462,8 @@ export default async function TeacherClassroomPage({ params }: PageProps) {
                                     </p>
                                     <p className="text-xs text-slate-500">
                                       Admission number:{" "}
-                                      {student?.admission_number || "Unavailable"}
+                                      {student?.admission_number ||
+                                        "Unavailable"}
                                     </p>
                                   </div>
                                   <span className="text-xs font-semibold capitalize text-blue-700">
